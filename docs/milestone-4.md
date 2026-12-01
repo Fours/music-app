@@ -41,7 +41,7 @@ Out of scope:
 | Task | Status | Commit |
 | --- | --- | --- |
 | T1. One saved scene per sky you make | Done |  |
-| T2. Your scenes in the Scenes sheet | Not started |  |
+| T2. Your scenes in the Scenes sheet | Done |  |
 | T3. Rename, duplicate and delete | Not started |  |
 | T4. Replace the waves recording | Not started |  |
 | T5. About, privacy policy and support | Not started |  |
@@ -85,6 +85,30 @@ Saving stays automatic, with no Save button. The change is what it saves to.
 - **Each card** has a small drawing of the scene's sky, its name and when it was last edited ("Just now", "12 min ago", "Yesterday", "14 Nov"). Draw the sky with [render.ts](../src/world/render.ts)'s `draw` into a canvas at the card's size: one still frame of the saved objects, cached by scene and edit time, so opening the sheet doesn't redraw every card.
 - **The open scene** is marked as the mood cards are today (`on`), with `aria-current` for screen readers.
 - Tapping a card opens the scene and closes the sheet, as a mood does. Opening a scene doesn't move it up the list; editing it does.
+
+**What's built.**
+
+- **Sheet:** [Panels.tsx](../src/components/Panels.tsx) shows **Your scenes** above the moods, sorted by `recent()`, and only once you have a scene. The moods and Empty sky follow under **Moods**; with no scenes of your own the sheet looks as it did, with no headings.
+- **Cards:** each has a 52 px drawing of its sky, its name, and `editedLabel()`: "Just now" under a minute, "12 min ago" under an hour, "3 h ago" earlier today (decided), "Yesterday", then "14 Nov", with the year if it isn't this one. Times are as of opening the sheet.
+- **Drawings:** [thumbnails.ts](../src/app/thumbnails.ts) draws each scene once per edit, keyed by id and `editedAt`, and keeps it while the app is open, so a second opening draws nothing. Drawings are made one per frame after the sheet is up, and a scene shows its last drawing until the new one arrives. Only the latest edit of a scene waiting in line is drawn. The open scene is drawn from the sky on screen, since its last edit can still be waiting on the 600 ms autosave.
+- **Drawing size (decided):** square, like the mood swatches. The sky is drawn at 200 px and shrunk to the card: drawn at 52 px, an orbit's beads and marker, which have a minimum size in px, filled the card.
+- **Opening:** `openScene(id)` reads the scene (`SceneLibrary.read`) and loads it, which closes the sheet. It doesn't touch `editedAt`, so the scene keeps its place; editing it moves it to the top. Tapping the open scene just closes the sheet. A scene still being read doesn't replace a mood or scene chosen after it.
+- **Marked:** the open card, yours or a mood's, has `on` and `aria-current="true"`.
+
+**Checks:**
+
+- **Unit tests** (12 new, 25 in all): sort order, and that editing moves a scene up while opening doesn't; `read()` for a saved, unknown, unreadable and missing scene; each `editedLabel` case, including yesterday across a new year; and the drawings: 30 scenes get 30 different drawings in list order, a second opening draws nothing, an edit redraws and shows the old drawing meanwhile, only the latest waiting edit is drawn, and a scene that can't be read is skipped.
+- **Sheet with 30 scenes** (headless Chrome against the dev server, seeded with 30 scenes from the six moods with their objects moved, timed with `requestAnimationFrame`; the in-app browser pane was hidden, so its timings weren't used):
+
+| Viewport | Sheet on screen (first / second opening) | All 30 drawn (first / second) | Frames over 34 ms while drawing and scrolling |
+| --- | --- | --- | --- |
+| Desktop, 1280 × 800 @2x (3 runs) | 33 ms / 32-34 ms | 485-486 ms / 6 ms | 0 |
+| Phone, 375 × 812 @3x | 34 ms / 31 ms | 971 ms / 6 ms | 0 |
+| Phone, 4× CPU throttling | 69 ms / 30 ms | 524 ms / 24 ms | 0 |
+
+  Scrolling the whole list down and up over 2 s held 60 fps in every run. Each run had 30 cards with 30 different drawings and one marked card, the open scene.
+- **Behaviour** (desktop and phone): tapping Hearth 2 opened it, closed the sheet, wrote it to `skyloom:open` and left its `editedAt` and the list order alone; reopening the sheet marked it. Adding a chime to it saved 4 objects, moved it to the top as "Just now" and redrew its sky. Choosing Open Sea moved the mark to the mood. With no saved scenes the sheet shows no headings and marks the open mood. No console errors.
+- The 30-scene check on the iPhone 14 is in T3's device table.
 
 **Done when:** with 30 saved scenes, the sheet opens without a visible pause and scrolls smoothly on the desktop and at phone width, every card shows its own sky, and the open scene is marked.
 

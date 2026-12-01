@@ -17,6 +17,7 @@ import { connectNowPlaying } from './now-playing'
 import { clearShareFiles, openShareSheet, writeShareFile } from './share'
 import { SceneLibrary, type Restored } from './scenes'
 import { readSaved, writeSaved } from './storage'
+import { Thumbnails, paintScene } from './thumbnails'
 import { createStore, type CaptureKind, type ClipShape, type Preview, type UIState } from './store'
 
 const TICK = 0.025
@@ -94,6 +95,17 @@ export class Controller {
   private libraryReady = false
   /** The open scene has edits that aren't saved yet. */
   private dirty = false
+  /** Bumped by every scene load, so a saved scene still being read doesn't replace a newer choice. */
+  private loads = 0
+  /**
+   * Drawings of your scenes for the Scenes sheet. The open scene is drawn from
+   * the sky on screen, since its last edit can still be waiting to save.
+   */
+  thumbnails = new Thumbnails((meta) => {
+    const s = this.ui.get()
+    if (meta.id === s.sceneId) return { name: s.sceneName, settings: s.settings, objects: this.world.objects }
+    return this.library.read(meta.id)
+  }, paintScene)
 
   /**
    * Reopens what was open last time, then starts autosaving. Reading is async
@@ -470,6 +482,7 @@ export class Controller {
 
   /** Shows a scene: a mood's (`presetId`), one of yours (`sceneId`), or an empty sky (neither). */
   loadScene(scene: Scene, presetId: string | null, sceneId: string | null = null) {
+    this.loads++
     // A scene being left can still have its last edit waiting to save.
     if (this.dirty) this.save()
     this.world.objects = structuredClone(scene.objects)
@@ -489,6 +502,22 @@ export class Controller {
       panel: 'none',
     }))
     engine.applySettings(this.settings)
+  }
+
+  /**
+   * Opens one of your scenes and closes the sheet. Opening isn't an edit, so
+   * the scene keeps its place in the list. The open scene just closes the sheet.
+   */
+  async openScene(id: string) {
+    if (this.ui.get().sceneId === id) {
+      this.ui.set({ panel: 'none' })
+      return
+    }
+    const ticket = ++this.loads
+    const scene = await this.library.read(id)
+    if (ticket !== this.loads) return
+    if (scene) this.loadScene(scene, null, id)
+    else this.toast(`Couldn't open ${this.library.find(id)?.name ?? 'that scene'}`)
   }
 
   loadPreset(id: string) {

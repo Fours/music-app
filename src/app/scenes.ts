@@ -59,6 +59,31 @@ export function nextName(base: string, taken: Iterable<string>, first: number): 
   return `${base} ${n}`
 }
 
+/** Your scenes as the Scenes sheet lists them: most recently edited first. */
+export function recent(list: SceneMeta[]): SceneMeta[] {
+  return [...list].sort((a, b) => b.editedAt - a.editedAt)
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/**
+ * When a scene was last edited, for its card: "Just now", "12 min ago",
+ * "3 h ago" earlier today, "Yesterday", then "14 Nov", with the year if it isn't this one.
+ */
+export function editedLabel(at: number, now: number): string {
+  const ago = now - at
+  if (ago < 60_000) return 'Just now'
+  if (ago < 3_600_000) return `${Math.floor(ago / 60_000)} min ago`
+  const then = new Date(at)
+  const today = new Date(now)
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  if (day(then) === day(today)) return `${Math.floor(ago / 3_600_000)} h ago`
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime()
+  if (day(then) === yesterday) return 'Yesterday'
+  const date = `${then.getDate()} ${MONTHS[then.getMonth()]}`
+  return then.getFullYear() === today.getFullYear() ? date : `${date} ${then.getFullYear()}`
+}
+
 const newSceneId = () => `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
 
 export class SceneLibrary {
@@ -96,6 +121,13 @@ export class SceneLibrary {
     const scene = meta && parseScene(await this.store.read(sceneKey(meta.id)))
     if (!meta || !scene) return null
     return { kind: 'scene', meta, scene: { ...scene, name: meta.name }, volume }
+  }
+
+  /** One saved scene, with its name from the index; null if it's missing or can't be read. */
+  async read(id: string): Promise<Scene | null> {
+    const meta = this.find(id)
+    const scene = meta && parseScene(await this.store.read(sceneKey(meta.id)))
+    return meta && scene ? { ...scene, name: meta.name } : null
   }
 
   /**

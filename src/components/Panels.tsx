@@ -1,7 +1,9 @@
 import { Capacitor } from '@capacitor/core'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { app } from '../app/controller'
+import { editedLabel, recent, type SceneMeta } from '../app/scenes'
 import { useStore } from '../app/store'
+import { THUMBNAIL_SIZE } from '../app/thumbnails'
 import { KEYS, SCALES, keyName, scaleById } from '../music/theory'
 import { PRESETS } from '../world/presets'
 import { Slider } from './controls'
@@ -111,6 +113,11 @@ export function SettingsPanel() {
 
 export function ScenesPanel() {
   const presetId = useStore(app.ui, (s) => s.presetId)
+  const sceneId = useStore(app.ui, (s) => s.sceneId)
+  const scenes = useStore(app.ui, (s) => s.scenes)
+  const mine = useMemo(() => recent(scenes), [scenes])
+  // The sheet mounts each time it opens, so edit times are as of opening.
+  const [now] = useState(() => Date.now())
   return (
     <aside className="sheet panel scenes" aria-label="Scenes">
       <header className="sheet-head">
@@ -123,34 +130,78 @@ export function ScenesPanel() {
         </button>
       </header>
       <div className="sheet-body">
-        <div className="scene-list">
-          {PRESETS.map((p) => (
-            <button
-              key={p.id}
-              className={`scene-card ${presetId === p.id ? 'on' : ''}`}
-              onClick={() => app.loadPreset(p.id)}
-            >
-              <span
-                className="scene-swatch"
-                style={{ background: `radial-gradient(circle at 30% 35%, ${p.colors[0]}, ${p.colors[1]} 75%)` }}
-              />
+        {mine.length > 0 && (
+          <section className="scene-group" aria-labelledby="your-scenes">
+            <h3 id="your-scenes" className="scene-group-title">
+              Your scenes
+            </h3>
+            <div className="scene-list">
+              {mine.map((m) => (
+                <YourSceneCard key={m.id} meta={m} open={sceneId === m.id} now={now} />
+              ))}
+            </div>
+          </section>
+        )}
+        <section className="scene-group" aria-labelledby="moods">
+          {mine.length > 0 && (
+            <h3 id="moods" className="scene-group-title">
+              Moods
+            </h3>
+          )}
+          <div className="scene-list">
+            {PRESETS.map((p) => (
+              <button
+                key={p.id}
+                className={`scene-card ${presetId === p.id ? 'on' : ''}`}
+                onClick={() => app.loadPreset(p.id)}
+                aria-current={presetId === p.id ? 'true' : undefined}
+              >
+                <span
+                  className="scene-swatch"
+                  style={{ background: `radial-gradient(circle at 30% 35%, ${p.colors[0]}, ${p.colors[1]} 75%)` }}
+                />
+                <span className="scene-text">
+                  <span className="scene-title">{p.name}</span>
+                  <span className="scene-desc">{p.description}</span>
+                </span>
+              </button>
+            ))}
+            <button className="scene-card blank" onClick={() => app.clear()}>
+              <span className="scene-swatch" />
               <span className="scene-text">
-                <span className="scene-title">{p.name}</span>
-                <span className="scene-desc">{p.description}</span>
+                <span className="scene-title">Empty sky</span>
+                <span className="scene-desc">Start from nothing and build your own</span>
               </span>
             </button>
-          ))}
-          <button className="scene-card blank" onClick={() => app.clear()}>
-            <span className="scene-swatch" />
-            <span className="scene-text">
-              <span className="scene-title">Empty sky</span>
-              <span className="scene-desc">Start from nothing and build your own</span>
-            </span>
-          </button>
-        </div>
+          </div>
+        </section>
         {import.meta.env.DEV && <SaveAsPreset />}
       </div>
     </aside>
+  )
+}
+
+/** One of your scenes: a still drawing of its sky, its name, and when it was last edited. */
+function YourSceneCard({ meta, open, now }: { meta: SceneMeta; open: boolean; now: number }) {
+  const thumbs = app.thumbnails
+  const url = useSyncExternalStore(thumbs.subscribe, () => thumbs.url(meta.id))
+  useEffect(() => thumbs.want(meta), [thumbs, meta])
+  return (
+    <button
+      className={`scene-card mine ${open ? 'on' : ''}`}
+      onClick={() => void app.openScene(meta.id)}
+      aria-current={open ? 'true' : undefined}
+    >
+      {url ? (
+        <img className="scene-swatch" src={url} width={THUMBNAIL_SIZE} height={THUMBNAIL_SIZE} alt="" />
+      ) : (
+        <span className="scene-swatch" />
+      )}
+      <span className="scene-text">
+        <span className="scene-title">{meta.name}</span>
+        <span className="scene-desc">{editedLabel(meta.editedAt, now)}</span>
+      </span>
+    </button>
   )
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Scene, Settings } from '../world/types'
-import { INDEX_KEY, LEGACY_KEY, OPEN_KEY, SceneLibrary, nextName, sceneKey, type SavedStorage } from './scenes'
+import { INDEX_KEY, LEGACY_KEY, OPEN_KEY, SceneLibrary, editedLabel, nextName, recent, sceneKey, type SavedStorage } from './scenes'
 
 const MOODS = [
   { id: 'rain-on-glass', name: 'Rain on Glass' },
@@ -182,6 +182,74 @@ describe('SceneLibrary', () => {
     it('ignores nothing saved or an unreadable save', async () => {
       expect(await new SceneLibrary(memory().store, MOODS).load()).toBeNull()
       expect(await new SceneLibrary(memory({ [LEGACY_KEY]: '{oops' }).store, MOODS).load()).toBeNull()
+    })
+  })
+})
+
+describe('your scenes in the Scenes sheet', () => {
+  it('lists the most recently edited first', async () => {
+    const { store } = memory()
+    const lib = new SceneLibrary(store, MOODS, clock())
+    const rain = await edit(lib, { sceneId: null, presetId: 'rain-on-glass' }, scene('Rain on Glass'))
+    const sea = await edit(lib, { sceneId: null, presetId: 'open-sea' }, scene('Open Sea'))
+    const blank = await edit(lib, { sceneId: null, presetId: null }, scene('Untitled'))
+    expect(recent(lib.list).map((m) => m.name)).toEqual(['Untitled 1', 'Open Sea 2', 'Rain on Glass 2'])
+    // Editing one moves it to the top; the index itself keeps the order they were made in.
+    await edit(lib, { sceneId: rain.id, presetId: null }, scene('Rain on Glass 2', 2))
+    expect(recent(lib.list).map((m) => m.id)).toEqual([rain.id, blank.id, sea.id])
+    expect(lib.list.map((m) => m.id)).toEqual([rain.id, sea.id, blank.id])
+  })
+
+  it('opening a scene reads it without moving it up the list', async () => {
+    const { store, writes } = memory()
+    const lib = new SceneLibrary(store, MOODS, clock())
+    const rain = await edit(lib, { sceneId: null, presetId: 'rain-on-glass' }, scene('Rain on Glass', 3))
+    await edit(lib, { sceneId: null, presetId: 'open-sea' }, scene('Open Sea'))
+    const order = recent(lib.list).map((m) => m.id)
+    writes.length = 0
+    const opened = await lib.read(rain.id)
+    expect(opened?.name).toBe('Rain on Glass 2')
+    expect(opened?.objects).toHaveLength(3)
+    expect(writes).toEqual([])
+    expect(recent(lib.list).map((m) => m.id)).toEqual(order)
+  })
+
+  it('reads nothing for a missing, unknown or unreadable scene', async () => {
+    const { store, data } = memory()
+    const lib = new SceneLibrary(store, MOODS, clock())
+    const meta = await edit(lib, { sceneId: null, presetId: 'open-sea' }, scene('Open Sea'))
+    expect(await lib.read('nope')).toBeNull()
+    data.set(sceneKey(meta.id), '{oops')
+    expect(await lib.read(meta.id)).toBeNull()
+    data.delete(sceneKey(meta.id))
+    expect(await lib.read(meta.id)).toBeNull()
+  })
+
+  describe('when it was last edited', () => {
+    const now = new Date(2026, 10, 20, 15, 30).getTime()
+    const at = (...d: [number, number, number, number, number]) => new Date(...d).getTime()
+
+    it('says "Just now" for under a minute, and minutes for under an hour', () => {
+      expect(editedLabel(now - 20_000, now)).toBe('Just now')
+      expect(editedLabel(now + 5_000, now)).toBe('Just now')
+      expect(editedLabel(now - 60_000, now)).toBe('1 min ago')
+      expect(editedLabel(now - 12 * 60_000, now)).toBe('12 min ago')
+      expect(editedLabel(now - 59 * 60_000, now)).toBe('59 min ago')
+    })
+
+    it('says hours earlier today, then "Yesterday"', () => {
+      expect(editedLabel(at(2026, 10, 20, 12, 10), now)).toBe('3 h ago')
+      expect(editedLabel(at(2026, 10, 20, 0, 5), now)).toBe('15 h ago')
+      expect(editedLabel(at(2026, 10, 19, 23, 50), now)).toBe('Yesterday')
+      expect(editedLabel(at(2026, 10, 19, 0, 1), now)).toBe('Yesterday')
+    })
+
+    it('gives the date before that, with the year only if it isn’t this one', () => {
+      expect(editedLabel(at(2026, 10, 14, 9, 0), now)).toBe('14 Nov')
+      expect(editedLabel(at(2026, 0, 2, 9, 0), now)).toBe('2 Jan')
+      expect(editedLabel(at(2025, 11, 31, 9, 0), now)).toBe('31 Dec 2025')
+      // Yesterday across a new year.
+      expect(editedLabel(at(2025, 11, 31, 22, 0), at(2026, 0, 1, 9, 0))).toBe('Yesterday')
     })
   })
 })
