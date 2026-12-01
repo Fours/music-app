@@ -42,7 +42,7 @@ Out of scope:
 | --- | --- | --- |
 | T1. One saved scene per sky you make | Done |  |
 | T2. Your scenes in the Scenes sheet | Done |  |
-| T3. Rename, duplicate and delete | Not started |  |
+| T3. Rename, duplicate and delete | Done |  |
 | T4. Replace the waves recording | Not started |  |
 | T5. About, privacy policy and support | Not started |  |
 | T6. Developer account and first upload | Not started |  |
@@ -119,16 +119,34 @@ Saving stays automatic, with no Save button. The change is what it saves to.
 - **Duplicate** copies the scene with the next free number on its base name ("Night walk" → "Night walk 2"), at the top of the list, without opening it.
 - **Delete** happens at once, with a toast, "Deleted Rain on Glass 2 · Undo", for about 6 seconds instead of a confirmation. Undo puts it back as it was, in the same place. Toasts are text only today, so they need an action button. Deleting the open scene keeps the sky playing as an unsaved "Untitled"; Undo links it back to the scene if nothing has changed since.
 
+**What's built.**
+
+- **Library:** [scenes.ts](../src/app/scenes.ts) gains `rename`, `duplicate`, `remove` and `restore`, and storage can remove a key (`removeSaved` in [storage.ts](../src/app/storage.ts), queued with the writes, and clearing any older localStorage copy in the iOS app).
+- **Rename** writes only the index, since a scene's name is read from there. The name is trimmed and capped at 60 characters (`MAX_NAME`, decided); an empty one keeps the old name. Renaming doesn't touch `editedAt` (decided): it changes the name, not the sky, so the card stays where you're looking. Renaming the open scene sets the top bar's name, which the lock screen follows.
+- **Duplicate** takes the base name (`baseName()` drops a trailing number) and the lowest free number from 2: "Night walk" → "Night walk 2", "Rain on Glass 2" → "Rain on Glass 3". It's edited now, so it's at the top, and it isn't opened. Duplicating the open scene copies the sky on screen, including an edit still waiting on the autosave.
+- **Delete** writes the index, then removes the scene, so the index never names a missing scene, and keeps the scene in memory for Undo. Deleting the open scene drops its waiting edit (it's in the copy kept for Undo), leaves the sky playing as "Untitled" with no scene, and saves what's open as an empty sky; its next edit makes "Untitled 1". **Undo** writes the scene back, then the index, at the same place in the index with the same `editedAt`, so the card returns to the same place. If the deleted scene was open and the sky hasn't changed since (same `version`, still no scene), the sky is linked back to it.
+- **Toasts** can carry a button (`toast(text, ms, { label, run })`); pressing it closes the toast. The fade now lasts the toast's own time: before, a 6 s toast faded out at 3.8 s and stayed invisible. Toasts are as wide as their text, up to the old maximum, instead of wrapping at half the screen on a phone.
+- **Card menu:** each of your scene cards is now a box holding two buttons, the scene and a 44 × 44 pt •••, since a button can't hold another button or a text field. The menu (`role="menu"`) opens below the button, or above it when the sheet has no room below. Arrow keys, Home and End move through it; Enter picks; Esc and Tab close it and put focus back on •••; a tap or click outside closes it. After Rename and Duplicate focus goes back to the card's •••, and after Delete to the next card's •••, but only when the menu was opened by keyboard or mouse: after a touch it left a focus ring on the button (found on the iPhone 14), so focus just ends.
+- **Focus by touch (found in the simulator):** with the first item focused, the iOS app took a first tap on Duplicate or Delete as a hover and needed a second. Opened by touch, the menu now focuses nothing; opened by keyboard or mouse, the first item takes focus as before.
+- **Rename field:** the card's name becomes a 20 px text field (16 px or more, so iOS doesn't zoom), mounted inside the tap (`flushSync`) so iOS brings up the keyboard. Enter or tapping away saves; Esc cancels without closing the sheet.
+- **Keyboard (found on the iPhone 14):** the keyboard could cover the field on a card lower in the list, since iOS shifts the whole page by its own guess and the field is inside the sheet's own scrolling list. `@capacitor/keyboard` now resizes the web view to the space above the keyboard (`resize: 'native'` in [capacitor.config.ts](../capacitor.config.ts)), so the bottom sheet sits above it, and the field scrolls itself into view when the app resizes. While a text field has focus the sky keeps its height ([Stage.tsx](../src/components/Stage.tsx)), so its objects don't jump up behind the sheet and back. The plugin makes no network requests; T6's privacy report should still list what it uses.
+
+**Checks:**
+
+- **Unit tests** (8 new, 33 in all): `baseName`; rename writes only the index, keeps `editedAt` and the list order, and reloads with the new name; an empty name keeps the old one, names can repeat, and long names are cut; duplicate's numbering, place at the top, and the original left alone; duplicating the open scene copies the sky on screen; delete writes the index before removing the scene and reloads without it; Undo puts the scene back byte for byte in the same place, and a second Undo does nothing; deleting the open scene keeps its unsaved edit for Undo.
+- **Web** (dev server; desktop 1280 × 800 and phone 375 × 812): the menu with the mouse and the keyboard (arrows wrap, Home, End, Esc back to ••• with the sheet still open); rename by keyboard and by clicking away, with the open scene's new name in the top bar and `navigator.mediaSession`; Esc and an all-spaces name keep the old name; Duplicate made "Night walk 2" at the top with the same 7 objects, without opening it; Delete and Undo of a scene that wasn't open restored the index byte for byte. Deleting the open scene with an unsaved drone kept playing (the audio clock ran 41 steps a second, with 40 expected) as "Untitled" with an empty sky saved as open; Undo linked it back, marked, with the drone saved. Deleting the open scene, then adding a chime, made "Untitled 1", and Undo brought the scene back without linking it. At phone width the menu of the lowest visible card opened upward, a second tap on ••• closed it, and the toast sat above the sheet on one line. No console errors.
+- **Simulator** (iPhone 17 Pro): renaming the open scene to "Harbour lights" with the on-screen keyboard: the keyboard came up from the Rename tap, the field stayed above it, and the top bar changed. Deleting the open scene kept the sky playing as "Untitled"; Undo linked it back. After a relaunch "Harbour lights" reopened. After the touch focus fix, one tap each duplicated it and deleted the copy. With the Keyboard plugin, renaming the second card (below where the keyboard's top edge lands) put the sheet above the keyboard with the field in view, the sky stayed put, and the layout came back after Done.
+
 **Device results** (iPhone 14, for T1 to T3):
 
 | Check | Expected | Result |
 | --- | --- | --- |
-| Install over the current build, with an edited scene saved | It comes back as your first scene, named as T1 says | |
-| Edit a mood, force-quit, reopen | The same scene reopens, with the last edit | |
-| Edit, then go to the home screen and force-quit at once | The edit is kept | |
-| 30 scenes in the sheet | Opens and scrolls smoothly | |
-| Rename with the on-screen keyboard | The field stays visible above the keyboard | |
-| Delete the open scene, then Undo | Music never stops; the scene comes back, still open | |
+| Install over the current build, with an edited scene saved | It comes back as your first scene, named as T1 says | Passed. The saved "Morning Fog (edited)" (5 objects) came back as "Morning Fog 2" from Morning Fog; read back from the phone, with `drift:scene` still in place |
+| Edit a mood, force-quit, reopen | The same scene reopens, with the last edit | Passed |
+| Edit, then go to the home screen and force-quit at once | The edit is kept | Passed |
+| 30 scenes in the sheet | Opens and scrolls smoothly | Passed |
+| Rename with the on-screen keyboard | The field stays visible above the keyboard | Passed, after two fixes: the keyboard covered the field on a lower card (now the Keyboard plugin's resize), and a focus ring was left on ••• after Done (now no focus move after a touch) |
+| Delete the open scene, then Undo | Music never stops; the scene comes back, still open | Passed |
 
 **Done when:** the table is filled in, and any problem it finds is fixed or moved to a later task.
 

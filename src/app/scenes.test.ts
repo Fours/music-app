@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { Scene, Settings } from '../world/types'
-import { INDEX_KEY, LEGACY_KEY, OPEN_KEY, SceneLibrary, editedLabel, nextName, recent, sceneKey, type SavedStorage } from './scenes'
+import {
+  INDEX_KEY,
+  LEGACY_KEY,
+  MAX_NAME,
+  OPEN_KEY,
+  SceneLibrary,
+  baseName,
+  editedLabel,
+  nextName,
+  recent,
+  sceneKey,
+  type SavedStorage,
+} from './scenes'
 
 const MOODS = [
   { id: 'rain-on-glass', name: 'Rain on Glass' },
@@ -24,6 +36,10 @@ function memory(initial: Record<string, string> = {}) {
     write: async (key, value) => {
       writes.push(key)
       data.set(key, value)
+    },
+    remove: async (key) => {
+      writes.push(`-${key}`)
+      data.delete(key)
     },
   }
   return { data, writes, store }
@@ -251,5 +267,127 @@ describe('your scenes in the Scenes sheet', () => {
       // Yesterday across a new year.
       expect(editedLabel(at(2025, 11, 31, 22, 0), at(2026, 0, 1, 9, 0))).toBe('Yesterday')
     })
+  })
+})
+
+describe('rename, duplicate and delete', () => {
+  /** A library with three scenes, made in this order, the last edited most recently. */
+  async function three() {
+    const mem = memory()
+    const lib = new SceneLibrary(mem.store, MOODS, clock())
+    const rain = await edit(lib, { sceneId: null, presetId: 'rain-on-glass' }, scene('Rain on Glass', 3))
+    const sea = await edit(lib, { sceneId: null, presetId: 'open-sea' }, scene('Open Sea', 2))
+    const blank = await edit(lib, { sceneId: null, presetId: null }, scene('Untitled', 1))
+    mem.writes.length = 0
+    return { ...mem, lib, rain, sea, blank }
+  }
+
+  it('a scene’s base name drops its number', () => {
+    expect(baseName('Rain on Glass 2')).toBe('Rain on Glass')
+    expect(baseName('Night walk')).toBe('Night walk')
+    expect(baseName('Take 5 12')).toBe('Take 5')
+    expect(baseName('2046')).toBe('2046')
+  })
+
+  it('rename writes only the index, keeps the scene’s place, and reloads with the new name', async () => {
+    const { store, data, writes, lib, rain } = await three()
+    const order = recent(lib.list).map((m) => m.id)
+    const saved = data.get(sceneKey(rain.id))
+    const editedAt = lib.find(rain.id)?.editedAt
+    const renamed = await lib.rename(rain.id, '  Night walk  ')
+    expect(renamed?.name).toBe('Night walk')
+    expect(writes).toEqual([INDEX_KEY])
+    expect(data.get(sceneKey(rain.id))).toBe(saved)
+    expect(lib.find(rain.id)?.editedAt).toBe(editedAt)
+    expect(recent(lib.list).map((m) => m.id)).toEqual(order)
+
+    const reloaded = new SceneLibrary(store, MOODS)
+    await reloaded.load()
+    expect(reloaded.find(rain.id)?.name).toBe('Night walk')
+    expect((await reloaded.read(rain.id))?.name).toBe('Night walk')
+  })
+
+  it('an empty name keeps the old one; names needn’t be unique; long names are cut', async () => {
+    const { writes, lib, rain, sea } = await three()
+    expect((await lib.rename(rain.id, '   '))?.name).toBe('Rain on Glass 2')
+    expect(writes).toEqual([])
+    expect((await lib.rename(rain.id, 'Open Sea 2'))?.name).toBe('Open Sea 2')
+    expect(lib.find(sea.id)?.name).toBe('Open Sea 2')
+    expect((await lib.rename(rain.id, 'x'.repeat(100)))?.name).toHaveLength(MAX_NAME)
+    expect(await lib.rename('nope', 'Anything')).toBeUndefined()
+  })
+
+  it('duplicate copies the scene with the next number, at the top, without changing the original', async () => {
+    const { data, writes, lib, rain } = await three()
+    await lib.rename(rain.id, 'Night walk')
+    const saved = data.get(sceneKey(rain.id))
+    const before = { ...lib.find(rain.id) }
+    writes.length = 0
+
+    const copy = await lib.duplicate(rain.id)
+    expect(copy?.name).toBe('Night walk 2')
+    expect(copy?.from).toBe('rain-on-glass')
+    expect(writes).toEqual([sceneKey(copy!.id), INDEX_KEY])
+    expect(recent(lib.list)[0].id).toBe(copy!.id)
+    expect((await lib.read(copy!.id))?.objects).toHaveLength(3)
+    expect(data.get(sceneKey(rain.id))).toBe(saved)
+    expect(lib.find(rain.id)).toEqual(before)
+
+    // Again, and from a numbered name: the lowest free number on the base name.
+    expect((await lib.duplicate(rain.id))?.name).toBe('Night walk 3')
+    expect((await lib.duplicate(copy!.id))?.name).toBe('Night walk 4')
+  })
+
+  it('duplicating the open scene copies the sky on screen', async () => {
+    const { lib, sea } = await three()
+    const copy = await lib.duplicate(sea.id, scene('Open Sea 2', 7))
+    expect(copy?.name).toBe('Open Sea 3')
+    expect((await lib.read(copy!.id))?.objects).toHaveLength(7)
+    expect(await lib.duplicate('nope')).toBeNull()
+  })
+
+  it('delete removes the index entry first, then the scene', async () => {
+    const { store, data, writes, lib, sea } = await three()
+    const removed = await lib.remove(sea.id)
+    expect(writes).toEqual([INDEX_KEY, `-${sceneKey(sea.id)}`])
+    expect(data.has(sceneKey(sea.id))).toBe(false)
+    expect(lib.find(sea.id)).toBeUndefined()
+    expect(removed).toMatchObject({ meta: { id: sea.id, name: 'Open Sea 2' }, position: 1 })
+    expect(removed?.scene.objects).toHaveLength(2)
+
+    const reloaded = new SceneLibrary(store, MOODS)
+    await reloaded.load()
+    expect(reloaded.list.map((m) => m.name)).toEqual(['Rain on Glass 2', 'Untitled 1'])
+    expect(await lib.remove('nope')).toBeNull()
+  })
+
+  it('undo puts a deleted scene back as it was, in the same place', async () => {
+    const { store, data, lib, rain, sea, blank } = await three()
+    const index = data.get(INDEX_KEY)
+    const saved = data.get(sceneKey(sea.id))
+    const order = recent(lib.list).map((m) => m.id)
+
+    const removed = await lib.remove(sea.id)
+    await lib.restore(removed!)
+    expect(lib.list.map((m) => m.id)).toEqual([rain.id, sea.id, blank.id])
+    expect(recent(lib.list).map((m) => m.id)).toEqual(order)
+    expect(data.get(INDEX_KEY)).toBe(index)
+    expect(data.get(sceneKey(sea.id))).toBe(saved)
+
+    // Twice does nothing more.
+    await lib.restore(removed!)
+    expect(lib.list).toHaveLength(3)
+    const reloaded = new SceneLibrary(store, MOODS)
+    await reloaded.load()
+    expect((await reloaded.read(sea.id))?.objects).toHaveLength(2)
+  })
+
+  it('deleting the open scene keeps the sky on screen for Undo, even an unsaved edit', async () => {
+    const { lib, rain } = await three()
+    const removed = await lib.remove(rain.id, scene('Rain on Glass 2', 5))
+    expect(removed?.scene.objects).toHaveLength(5)
+    await lib.restore(removed!)
+    expect((await lib.read(rain.id))?.objects).toHaveLength(5)
+    expect(lib.list[0].id).toBe(rain.id)
   })
 })

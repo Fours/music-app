@@ -56,8 +56,18 @@ export default function App() {
         </>
       )}
       {toast && (
-        <div className="toast" key={toast.id} role="status">
-          {toast.text}
+        <div
+          className={`toast ${toast.action ? 'has-action' : ''}`}
+          key={toast.id}
+          role="status"
+          style={{ animationDuration: `${toast.ms}ms` }}
+        >
+          <span>{toast.text}</span>
+          {toast.action && (
+            <button className="toast-action" onClick={toast.action.run}>
+              {toast.action.label}
+            </button>
+          )}
         </div>
       )}
       <ClipPreview />

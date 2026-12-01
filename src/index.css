@@ -965,6 +965,96 @@ p {
   background: #f8f6f2;
   object-fit: cover;
 }
+/* Your scene cards hold two buttons, opening it and its ••• menu, so the card itself is a box. */
+.scene-card.mine {
+  position: relative;
+  gap: 0;
+  padding: 0;
+}
+.scene-card.mine.menu-open {
+  z-index: 2;
+}
+.scene-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px;
+  border-radius: 16px;
+  text-align: left;
+}
+.scene-card.mine .scene-title {
+  overflow-wrap: anywhere;
+}
+.scene-more {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-right: 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  color: var(--ink-2);
+  transition: background 0.2s, color 0.2s;
+}
+.scene-more:hover,
+.scene-more[aria-expanded='true'] {
+  background: rgba(42, 45, 56, 0.06);
+  color: var(--ink);
+}
+.scene-menu {
+  position: absolute;
+  top: calc(100% - 8px);
+  right: 6px;
+  min-width: 168px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--glass-strong);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: blur(18px) saturate(1.3);
+  animation: fade-in 0.12s ease both;
+}
+.scene-menu.up {
+  top: auto;
+  bottom: calc(100% - 8px);
+}
+.scene-menu [role='menuitem'] {
+  display: block;
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  text-align: left;
+}
+.scene-menu [role='menuitem']:hover,
+.scene-menu [role='menuitem']:focus-visible {
+  background: rgba(42, 45, 56, 0.07);
+  outline: none;
+}
+.scene-menu [role='menuitem'].danger {
+  color: var(--rec);
+}
+.scene-rename {
+  width: 100%;
+  margin: -4px 0 0 -8px;
+  padding: 2px 7px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--serif);
+  /* At least 16px, or iOS zooms in on the field. */
+  font-size: 20px;
+  line-height: 1.15;
+}
+.scene-rename:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
 .scene-group + .scene-group {
   margin-top: 10px;
 }
@@ -1266,6 +1356,8 @@ p {
   left: 50%;
   bottom: calc(118px + var(--safe-bottom));
   transform: translateX(-50%);
+  /* Its own width, up to the max: at left: 50% it would otherwise wrap at half the screen. */
+  width: max-content;
   max-width: min(90vw, 440px);
   padding: 10px 18px;
   border-radius: 999px;
@@ -1276,6 +1368,33 @@ p {
   box-shadow: var(--shadow);
   z-index: 60;
   animation: toast 3.8s ease both;
+}
+/* A toast with a button, such as Undo. Its length comes from the toast's duration. */
+.toast.has-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 4px 4px 18px;
+  text-align: left;
+}
+.toast-action {
+  position: relative;
+  flex: none;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-weight: 600;
+}
+/* The tap area reaches 44pt. */
+.toast-action::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+.toast-action:hover {
+  background: rgba(255, 255, 255, 0.26);
 }
 
 /* ------------------------------------------------------------- animations */

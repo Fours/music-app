@@ -1,14 +1,15 @@
 import { Capacitor } from '@capacitor/core'
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { app } from '../app/controller'
-import { editedLabel, recent, type SceneMeta } from '../app/scenes'
+import { MAX_NAME, editedLabel, recent, type SceneMeta } from '../app/scenes'
 import { useStore } from '../app/store'
 import { THUMBNAIL_SIZE } from '../app/thumbnails'
 import { KEYS, SCALES, keyName, scaleById } from '../music/theory'
 import { PRESETS } from '../world/presets'
 import { Slider } from './controls'
 import type { CaptureKind, ClipShape } from '../app/store'
-import { AudioIcon, ClipIcon, CloseIcon, VerticalClipIcon } from './icons'
+import { AudioIcon, ClipIcon, CloseIcon, MoreIcon, VerticalClipIcon } from './icons'
 
 const close = () => app.ui.set({ panel: 'none' })
 
@@ -118,6 +119,38 @@ export function ScenesPanel() {
   const mine = useMemo(() => recent(scenes), [scenes])
   // The sheet mounts each time it opens, so edit times are as of opening.
   const [now] = useState(() => Date.now())
+  // One card at a time has its menu open or its name being edited.
+  const [menuFor, setMenuFor] = useState<string | null>(null)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const focusCard = (id: string | undefined, part: 'open' | 'more') => {
+    if (id) listRef.current?.querySelector<HTMLElement>(`[data-scene="${id}"] .scene-${part}`)?.focus()
+  }
+  const actions: CardActions = {
+    menu: (id) => setMenuFor(id),
+    rename: (id) => {
+      setMenuFor(null)
+      // Mount the field inside the tap, so iOS brings up the keyboard for it.
+      flushSync(() => setRenaming(id))
+    },
+    renamed: (id, name, refocus) => {
+      setRenaming(null)
+      if (name !== null) void app.renameScene(id, name)
+      if (refocus) requestAnimationFrame(() => focusCard(id, 'more'))
+    },
+    duplicate: (id, refocus) => {
+      setMenuFor(null)
+      void app.duplicateScene(id)
+      if (refocus) focusCard(id, 'more')
+    },
+    delete: (id, refocus) => {
+      setMenuFor(null)
+      // Focus moves to the next card, or the one before if it was the last.
+      const i = mine.findIndex((m) => m.id === id)
+      const next = mine[i + 1] ?? mine[i - 1]
+      void app.deleteScene(id).then(() => refocus && requestAnimationFrame(() => focusCard(next?.id, 'more')))
+    },
+  }
   return (
     <aside className="sheet panel scenes" aria-label="Scenes">
       <header className="sheet-head">
@@ -135,9 +168,17 @@ export function ScenesPanel() {
             <h3 id="your-scenes" className="scene-group-title">
               Your scenes
             </h3>
-            <div className="scene-list">
+            <div className="scene-list" ref={listRef}>
               {mine.map((m) => (
-                <YourSceneCard key={m.id} meta={m} open={sceneId === m.id} now={now} />
+                <YourSceneCard
+                  key={m.id}
+                  meta={m}
+                  open={sceneId === m.id}
+                  now={now}
+                  menuOpen={menuFor === m.id}
+                  renaming={renaming === m.id}
+                  actions={actions}
+                />
               ))}
             </div>
           </section>
@@ -181,27 +222,236 @@ export function ScenesPanel() {
   )
 }
 
-/** One of your scenes: a still drawing of its sky, its name, and when it was last edited. */
-function YourSceneCard({ meta, open, now }: { meta: SceneMeta; open: boolean; now: number }) {
+interface CardActions {
+  /** Opens a card's menu, or closes it with null. */
+  menu(id: string | null): void
+  rename(id: string): void
+  /**
+   * The rename is over: `name` is the new name, or null if it was cancelled.
+   * With `refocus`, focus goes back to the card's ••• button, as it does after
+   * Duplicate and Delete: only for a menu opened by keyboard or mouse, since
+   * after a touch it would only leave a focus ring on the button.
+   */
+  renamed(id: string, name: string | null, refocus: boolean): void
+  duplicate(id: string, refocus: boolean): void
+  delete(id: string, refocus: boolean): void
+}
+
+/**
+ * One of your scenes: a still drawing of its sky, its name, and when it was
+ * last edited. Its ••• button opens Rename, Duplicate and Delete.
+ */
+function YourSceneCard({
+  meta,
+  open,
+  now,
+  menuOpen,
+  renaming,
+  actions,
+}: {
+  meta: SceneMeta
+  open: boolean
+  now: number
+  menuOpen: boolean
+  renaming: boolean
+  actions: CardActions
+}) {
   const thumbs = app.thumbnails
   const url = useSyncExternalStore(thumbs.subscribe, () => thumbs.url(meta.id))
   useEffect(() => thumbs.want(meta), [thumbs, meta])
+  const moreRef = useRef<HTMLButtonElement>(null)
+  // How the menu was opened: a touch doesn't move focus into it (see SceneMenu).
+  const touched = useRef(false)
+  const swatch = url ? (
+    <img className="scene-swatch" src={url} width={THUMBNAIL_SIZE} height={THUMBNAIL_SIZE} alt="" />
+  ) : (
+    <span className="scene-swatch" />
+  )
+  const desc = <span className="scene-desc">{editedLabel(meta.editedAt, now)}</span>
   return (
-    <button
-      className={`scene-card mine ${open ? 'on' : ''}`}
-      onClick={() => void app.openScene(meta.id)}
-      aria-current={open ? 'true' : undefined}
-    >
-      {url ? (
-        <img className="scene-swatch" src={url} width={THUMBNAIL_SIZE} height={THUMBNAIL_SIZE} alt="" />
+    <div className={`scene-card mine ${open ? 'on' : ''} ${menuOpen ? 'menu-open' : ''}`} data-scene={meta.id}>
+      {renaming ? (
+        <div className="scene-open">
+          {swatch}
+          <span className="scene-text">
+            <RenameField name={meta.name} onDone={(name, refocus) => actions.renamed(meta.id, name, refocus && !touched.current)} />
+            {desc}
+          </span>
+        </div>
       ) : (
-        <span className="scene-swatch" />
+        <button className="scene-open" onClick={() => void app.openScene(meta.id)} aria-current={open ? 'true' : undefined}>
+          {swatch}
+          <span className="scene-text">
+            <span className="scene-title">{meta.name}</span>
+            {desc}
+          </span>
+        </button>
       )}
-      <span className="scene-text">
-        <span className="scene-title">{meta.name}</span>
-        <span className="scene-desc">{editedLabel(meta.editedAt, now)}</span>
-      </span>
-    </button>
+      <button
+        ref={moreRef}
+        className="scene-more"
+        aria-label={`More for ${meta.name}`}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        onPointerDown={(e) => (touched.current = e.pointerType === 'touch')}
+        onKeyDown={() => (touched.current = false)}
+        onClick={() => actions.menu(menuOpen ? null : meta.id)}
+      >
+        <MoreIcon />
+      </button>
+      {menuOpen && (
+        <SceneMenu
+          anchor={moreRef}
+          touched={touched}
+          label={meta.name}
+          onClose={(refocus) => {
+            actions.menu(null)
+            if (refocus) moreRef.current?.focus()
+          }}
+          items={[
+            { label: 'Rename', run: () => actions.rename(meta.id) },
+            { label: 'Duplicate', run: () => actions.duplicate(meta.id, !touched.current) },
+            { label: 'Delete', run: () => actions.delete(meta.id, !touched.current), danger: true },
+          ]}
+        />
+      )}
+    </div>
+  )
+}
+
+/**
+ * A card's small menu. Opened from the keyboard or a mouse, its first item
+ * takes focus; the arrow keys, Home and End move through it, Enter picks, and Esc closes it and puts focus back on
+ * the ••• button, as Tab does. A tap or click outside closes it too. It
+ * opens above the button when there isn't room below.
+ *
+ * Opened by touch, nothing takes focus: in the iOS app, with an item focused,
+ * the first tap on any other item only highlighted it, and a second tap was
+ * needed to pick it.
+ */
+function SceneMenu({
+  anchor,
+  touched,
+  label,
+  items,
+  onClose,
+}: {
+  anchor: RefObject<HTMLButtonElement | null>
+  /** Whether the menu was opened by touch. */
+  touched: RefObject<boolean>
+  label: string
+  items: { label: string; run: () => void; danger?: boolean }[]
+  onClose: (refocus: boolean) => void
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const [up, setUp] = useState(false)
+  useLayoutEffect(() => {
+    const menu = ref.current
+    const scroller = menu?.closest('.sheet-body')
+    if (!menu || !scroller || !anchor.current) return
+    const below = scroller.getBoundingClientRect().bottom - anchor.current.getBoundingClientRect().bottom
+    setUp(below < menu.offsetHeight + 8)
+    if (!touched.current) menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true })
+  }, [anchor, touched])
+  useEffect(() => {
+    const away = (e: PointerEvent) => {
+      const t = e.target as Node
+      if (!ref.current?.contains(t) && !anchor.current?.contains(t)) onClose(false)
+    }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [anchor, onClose])
+
+  const move = (e: KeyboardEvent<HTMLDivElement>) => {
+    const all = [...(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+    const i = all.indexOf(document.activeElement as HTMLElement)
+    const to = (n: number) => {
+      e.preventDefault()
+      all[(n + all.length) % all.length]?.focus()
+    }
+    if (e.key === 'ArrowDown') to(i + 1)
+    else if (e.key === 'ArrowUp') to(i - 1)
+    else if (e.key === 'Home') to(0)
+    else if (e.key === 'End') to(all.length - 1)
+    else if (e.key === 'Escape') {
+      // Close just the menu, not the sheet.
+      e.preventDefault()
+      e.stopPropagation()
+      onClose(true)
+    } else if (e.key === 'Tab') {
+      // Back to the ••• button, where Tab carries on through the sheet.
+      e.preventDefault()
+      onClose(true)
+    }
+  }
+  return (
+    <div
+      ref={ref}
+      className={`scene-menu ${up ? 'up' : ''}`}
+      role="menu"
+      aria-label={label}
+      onKeyDown={move}
+      onBlur={(e) => {
+        // Focus moved somewhere else in the page. (A tap outside is handled on pointerdown:
+        // Safari doesn't focus buttons on tap, so a tap on ••• would close and reopen it here.)
+        const to = e.relatedTarget as Node | null
+        if (to && !ref.current?.contains(to) && to !== anchor.current) onClose(false)
+      }}
+    >
+      {items.map((it) => (
+        <button key={it.label} role="menuitem" tabIndex={-1} className={it.danger ? 'danger' : ''} onClick={it.run}>
+          {it.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * A scene's name as a text field. Enter or tapping away saves; Esc cancels.
+ * An empty name keeps the old one (the library ignores it).
+ */
+function RenameField({ name, onDone }: { name: string; onDone: (name: string | null, refocus: boolean) => void }) {
+  const done = useRef(false)
+  const ref = useRef<HTMLInputElement>(null)
+  // The on-screen keyboard shrinks the app (capacitor.config.ts), and the sheet
+  // with it: scroll the sheet so the field stays in sight above the keyboard.
+  useEffect(() => {
+    const keep = () => ref.current?.scrollIntoView({ block: 'nearest' })
+    window.addEventListener('resize', keep)
+    return () => window.removeEventListener('resize', keep)
+  }, [])
+  const finish = (value: string | null, refocus: boolean) => {
+    if (done.current) return
+    done.current = true
+    onDone(value, refocus)
+  }
+  return (
+    <input
+      ref={ref}
+      className="scene-rename"
+      defaultValue={name}
+      maxLength={MAX_NAME}
+      aria-label="Scene name"
+      enterKeyHint="done"
+      autoComplete="off"
+      autoCorrect="off"
+      spellCheck={false}
+      autoFocus
+      onFocus={(e) => e.currentTarget.select()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          finish(e.currentTarget.value, true)
+        } else if (e.key === 'Escape') {
+          // Cancel the rename, not close the sheet.
+          e.preventDefault()
+          e.stopPropagation()
+          finish(null, true)
+        }
+      }}
+      onBlur={(e) => finish(e.currentTarget.value, false)}
+    />
   )
 }
 

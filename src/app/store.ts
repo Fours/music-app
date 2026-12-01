@@ -34,6 +34,12 @@ export interface Preview {
   sharing?: boolean
 }
 
+/** A toast's button, such as Undo. */
+export interface ToastAction {
+  label: string
+  run: () => void
+}
+
 export interface UIState {
   phase: Phase
   loadProgress: number
@@ -57,7 +63,7 @@ export interface UIState {
   capture: Capture | null
   preview: Preview | null
   panel: Panel
-  toast: { id: number; text: string } | null
+  toast: { id: number; text: string; ms: number; action?: ToastAction } | null
   objectCount: number
   /** Sampled instruments whose notes are still arriving, for the Sound field. */
   loadingSounds: SoundId[]

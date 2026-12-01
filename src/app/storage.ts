@@ -40,6 +40,26 @@ export function writeSaved(key: string, value: string): Promise<void> {
   return queue
 }
 
+/** Removes a saved value, in order with the writes. */
+export function removeSaved(key: string): Promise<void> {
+  queue = queue
+    .then(async () => {
+      if (NATIVE) await Preferences.remove({ key })
+      // An older version's copy in localStorage can't come back either.
+      webRemove(key)
+    })
+    .catch((err) => console.warn(`Couldn't remove a saved value: ${String(err)}`))
+  return queue
+}
+
+function webRemove(key: string) {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // Nothing to remove if web storage is unavailable.
+  }
+}
+
 function webGet(key: string): string | null {
   try {
     return localStorage.getItem(key)

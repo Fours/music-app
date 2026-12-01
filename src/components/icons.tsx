@@ -22,6 +22,14 @@ export const PlayIcon = (p: P) => (
     <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none" />
   </svg>
 )
+/** Three dots, for a menu of more actions. */
+export const MoreIcon = (p: P) => (
+  <svg {...base(p)}>
+    <circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none" />
+    <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+    <circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none" />
+  </svg>
+)
 /** A landscape frame with a play mark, for recording video clips. */
 export const ClipIcon = (p: P) => (
   <svg {...base(p)}>

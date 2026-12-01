@@ -15,10 +15,10 @@ import { ClipRecorder, clipType } from './clip'
 import { AudioSession, hasNativeAudio, otherAudioPlaying } from './native-audio'
 import { connectNowPlaying } from './now-playing'
 import { clearShareFiles, openShareSheet, writeShareFile } from './share'
-import { SceneLibrary, type Restored } from './scenes'
-import { readSaved, writeSaved } from './storage'
+import { SceneLibrary, type Removed, type Restored } from './scenes'
+import { readSaved, removeSaved, writeSaved } from './storage'
 import { Thumbnails, paintScene } from './thumbnails'
-import { createStore, type CaptureKind, type ClipShape, type Preview, type UIState } from './store'
+import { createStore, type CaptureKind, type ClipShape, type Preview, type ToastAction, type UIState } from './store'
 
 const TICK = 0.025
 const MAX_CLIP_SECONDS = 300
@@ -90,7 +90,7 @@ export class Controller {
   }
 
   private restored: Promise<void> | null = null
-  private library = new SceneLibrary({ read: readSaved, write: writeSaved }, PRESETS)
+  private library = new SceneLibrary({ read: readSaved, write: writeSaved, remove: removeSaved }, PRESETS)
   /** Your scenes are loaded, so a first edit can name a new one without clashing. */
   private libraryReady = false
   /** The open scene has edits that aren't saved yet. */
@@ -529,6 +529,68 @@ export class Controller {
     this.loadScene({ name: 'Untitled', settings: this.settings, objects: [] }, null)
   }
 
+  /** The sky on screen, as a scene. */
+  private current(): Scene {
+    const { sceneName, settings } = this.ui.get()
+    return { name: sceneName, settings, objects: this.world.objects }
+  }
+
+  /**
+   * Renames one of your scenes; an empty name keeps the old one. The open
+   * scene's new name shows in the top bar and on the lock screen at once.
+   */
+  async renameScene(id: string, name: string) {
+    const meta = await this.library.rename(id, name)
+    if (!meta) return
+    this.ui.set((s) => ({ scenes: this.library.list, sceneName: s.sceneId === id ? meta.name : s.sceneName }))
+  }
+
+  /** Copies one of your scenes to the top of the list, without opening it. */
+  async duplicateScene(id: string) {
+    const copy = await this.library.duplicate(id, this.ui.get().sceneId === id ? this.current() : undefined)
+    if (copy) this.ui.set({ scenes: this.library.list })
+    else this.toast(`Couldn't duplicate ${this.library.find(id)?.name ?? 'that scene'}`)
+  }
+
+  /**
+   * Deletes one of your scenes at once, with Undo in a toast instead of a
+   * confirmation. The open scene's sky keeps playing as an unsaved "Untitled";
+   * Undo links it back to the scene if nothing has changed since.
+   */
+  async deleteScene(id: string) {
+    const meta = this.library.find(id)
+    if (!meta) return
+    const open = this.ui.get().sceneId === id
+    const live = open ? structuredClone(this.current()) : undefined
+    if (open) {
+      // Its last edit, if still waiting, is in `live` for Undo; don't save it to a deleted scene.
+      this.dirty = false
+      this.ui.set({ sceneId: null, presetId: null, sceneName: 'Untitled' })
+    }
+    const version = this.ui.get().version
+    const removed = await this.library.remove(id, live)
+    this.ui.set({ scenes: this.library.list })
+    // Launch reopens the unsaved sky as an empty one, since what was open is gone.
+    if (open) this.save()
+    if (!removed) return
+    this.toast(`Deleted ${meta.name}`, 6000, {
+      label: 'Undo',
+      run: () => void this.undoDelete(removed, open ? version : null),
+    })
+  }
+
+  /** Puts a deleted scene back. `version` is the sky's when the open scene was deleted. */
+  private async undoDelete(removed: Removed, version: number | null) {
+    await this.library.restore(removed)
+    const s = this.ui.get()
+    const unchanged = version !== null && s.version === version && !s.sceneId && !s.presetId
+    this.ui.set({
+      scenes: this.library.list,
+      ...(unchanged && { sceneId: removed.meta.id, sceneName: removed.meta.name, from: removed.meta.from }),
+    })
+    if (unchanged) this.save()
+  }
+
   /**
    * On the dev server only: write this sky into the repo as mood `id`'s scene,
    * so the app ships with it (vite.config.ts writes the file).
@@ -832,10 +894,24 @@ export class Controller {
     this.toast(`Saved ${name}`)
   }
 
-  toast(text: string, ms = 3800) {
+  /** Shows a short message, with an optional button (such as Undo) that also closes it. */
+  toast(text: string, ms = 3800, action?: ToastAction) {
     window.clearTimeout(this.toastTimer)
-    this.ui.set({ toast: { id: Date.now(), text } })
+    const id = Date.now()
+    const run = action && {
+      label: action.label,
+      run: () => {
+        if (this.ui.get().toast?.id === id) this.dismissToast()
+        action.run()
+      },
+    }
+    this.ui.set({ toast: { id, text, ms, action: run } })
     this.toastTimer = window.setTimeout(() => this.ui.set({ toast: null }), ms)
+  }
+
+  dismissToast() {
+    window.clearTimeout(this.toastTimer)
+    this.ui.set({ toast: null })
   }
 }
 

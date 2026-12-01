@@ -35,8 +35,17 @@ export type Restored = ({ kind: 'scene'; meta: SceneMeta; scene: Scene } | { kin
 
 export interface SavedStorage {
   read(key: string): Promise<string | null>
-  /** Writes land in the order they're made. */
+  /** Writes and removals land in the order they're made. */
   write(key: string, value: string): Promise<void>
+  remove(key: string): Promise<void>
+}
+
+/** A deleted scene, kept so Undo can put it back as it was, in the same place. */
+export interface Removed {
+  meta: SceneMeta
+  scene: Scene
+  /** Where it was in the index. */
+  position: number
 }
 
 export interface Mood {
@@ -50,6 +59,8 @@ export const sceneKey = (id: string) => `skyloom:scene:${id}`
 /** The one autosave before saved scenes, from when the app was called Drift. Read once, then left for older builds. */
 export const LEGACY_KEY = 'drift:scene'
 const DEFAULT_VOLUME = 0.8
+/** The longest name a scene can have. */
+export const MAX_NAME = 60
 
 /** `base` with the lowest free number from `first`: "Rain on Glass 2", "Untitled 1". */
 export function nextName(base: string, taken: Iterable<string>, first: number): string {
@@ -57,6 +68,11 @@ export function nextName(base: string, taken: Iterable<string>, first: number): 
   let n = first
   while (names.has(`${base} ${n}`)) n++
   return `${base} ${n}`
+}
+
+/** A name without its number: "Rain on Glass 2" → "Rain on Glass". A name that's only a number keeps it. */
+export function baseName(name: string): string {
+  return name.replace(/^(.*\S)\s+\d+$/, '$1')
 }
 
 /** Your scenes as the Scenes sheet lists them: most recently edited first. */
@@ -143,6 +159,71 @@ export class SceneLibrary {
     const meta: SceneMeta = { id: newSceneId(), name, from: mood ? mood.id : null, createdAt: at, editedAt: at }
     this.list = [...this.list, meta]
     return meta
+  }
+
+  /**
+   * Renames a scene, writing only the index (a scene's name is read from it).
+   * The name is trimmed and cut to `MAX_NAME`; an empty one keeps the old name.
+   * Renaming isn't an edit of the sky, so the scene keeps its place in the list.
+   * Returns the scene's entry, or undefined if it's unknown.
+   */
+  async rename(id: string, name: string): Promise<SceneMeta | undefined> {
+    const meta = this.find(id)
+    const next = name.trim().slice(0, MAX_NAME).trim()
+    if (!meta || !next || next === meta.name) return meta
+    const renamed = { ...meta, name: next }
+    this.list = this.list.map((m) => (m.id === id ? renamed : m))
+    await this.store.write(INDEX_KEY, JSON.stringify(this.list))
+    return renamed
+  }
+
+  /**
+   * Copies a scene under its base name and the next free number from 2
+   * ("Night walk" → "Night walk 2"), edited now, so it's at the top of the list.
+   * `live` is the sky on screen when the scene is open, since its last edit can
+   * still be waiting to save. Null if there's nothing to copy.
+   */
+  async duplicate(id: string, live?: Scene): Promise<SceneMeta | null> {
+    const meta = this.find(id)
+    const scene = live ?? (await this.read(id))
+    if (!meta || !scene) return null
+    const at = this.now()
+    const copy: SceneMeta = {
+      id: newSceneId(),
+      name: nextName(baseName(meta.name), this.list.map((m) => m.name), 2),
+      from: meta.from,
+      createdAt: at,
+      editedAt: at,
+    }
+    this.list = [...this.list, copy]
+    await this.save(copy.id, { ...structuredClone(scene), name: copy.name })
+    return copy
+  }
+
+  /**
+   * Deletes a scene: the index first, then the scene, so the index never names
+   * a missing scene. Returns what Undo needs to put it back, or null if it's
+   * unknown. `live` is the sky on screen when the scene is open.
+   */
+  async remove(id: string, live?: Scene): Promise<Removed | null> {
+    const position = this.list.findIndex((m) => m.id === id)
+    if (position < 0) return null
+    const meta = this.list[position]
+    const scene = live ? structuredClone(live) : await this.read(id)
+    this.list = this.list.filter((m) => m.id !== id)
+    const writes = [this.store.write(INDEX_KEY, JSON.stringify(this.list)), this.store.remove(sceneKey(id))]
+    await Promise.all(writes)
+    // A scene that couldn't be read can't come back, but it's still deleted.
+    return scene ? { meta, scene: { ...scene, name: meta.name }, position } : null
+  }
+
+  /** Undoes `remove`: the scene comes back as it was, in the same place in the index and the list. */
+  async restore({ meta, scene, position }: Removed) {
+    if (this.find(meta.id)) return
+    const list = [...this.list]
+    list.splice(Math.min(position, list.length), 0, meta)
+    this.list = list
+    await this.save(meta.id, scene)
   }
 
   /** Marks a scene as edited now. */

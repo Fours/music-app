@@ -52,6 +52,24 @@ export function Stage() {
     resize()
     const ro = new ResizeObserver(resize)
     ro.observe(canvas)
+
+    // In the iOS app the on-screen keyboard shrinks the whole app (capacitor.config.ts).
+    // The sky keeps its size while a text field has focus, which comes before the
+    // keyboard, so its objects don't jump up behind the sheet and back again.
+    let typing = false
+    const isField = (t: EventTarget | null) => t instanceof HTMLElement && t.matches('input, textarea')
+    const onFocusIn = (e: FocusEvent) => {
+      if (!isField(e.target) || typing) return
+      typing = true
+      canvas.style.height = `${canvas.getBoundingClientRect().height}px`
+    }
+    const onFocusOut = (e: FocusEvent) => {
+      if (!isField(e.target) || isField(e.relatedTarget)) return
+      typing = false
+      canvas.style.height = ''
+    }
+    document.addEventListener('focusin', onFocusIn)
+    document.addEventListener('focusout', onFocusOut)
     let lastDraw = -Infinity
 
     const loop = (ms: number) => {
@@ -64,7 +82,8 @@ export function Stage() {
       const started = performance.now()
       const dt = (ms - last) / 1000
       last = ms
-      if (frames++ % 30 === 0) measureTray()
+      // The tray rises with the keyboard; the floor stays where it was.
+      if (frames++ % 30 === 0 && !typing) measureTray()
       app.frame(dt)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       const s = app.ui.get()
@@ -89,6 +108,8 @@ export function Stage() {
     return () => {
       cancelAnimationFrame(raf)
       ro.disconnect()
+      document.removeEventListener('focusin', onFocusIn)
+      document.removeEventListener('focusout', onFocusOut)
     }
   }, [])
 
