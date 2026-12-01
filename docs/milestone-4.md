@@ -1,0 +1,185 @@
+# Milestone 4: App Store ready
+
+Source: [Skyloom for iPhone and iPad: plan](ios-app-plan.md), Milestones → 4.
+
+## Outcome
+
+Skyloom is approved on the App Store for iPhone and iPad and held for release, so milestone 5 can pick the launch date. Before that, you can keep every scene you make instead of one autosave. The app has nothing left that blocks a paid release: the waves recording is replaced, and the privacy policy, support page and credits are in place. A TestFlight beta has run on devices older than the iPhone 14.
+
+**Demo at the end:** install the TestFlight build on a fresh iPhone. Choose Rain on Glass, move a chime, and see "Rain on Glass 2" in the top bar and under Your scenes. Choose Open Sea, add a pulse, then go back to Rain on Glass 2 and find it as you left it. Rename it, duplicate it, delete the copy and undo. Force-quit and reopen: the same scene comes back. Then open App Store Connect and show the version as Pending Developer Release.
+
+## Today
+
+- **One autosave.** The scene on screen is saved under `drift:scene` (`{ v: 2, presetId, scene }`) 600 ms after each change, and when the app goes to the background ([controller.ts](../src/app/controller.ts), `autosave`), in Preferences in the iOS app and in localStorage on the web ([storage.ts](../src/app/storage.ts)).
+- **Moods replace your work.** Choosing a mood or Empty sky in the Scenes sheet ([Panels.tsx](../src/components/Panels.tsx)) replaces the sky, and the next autosave overwrites what you'd built. The first edit of a mood appends " (edited)" to its name (`edited()`), which the top bar shows. `slug()` strips it again for recording and clip file names, and the dev-only Save as default matches it to find the mood.
+- **Waves** is licensed CC BY-NC 4.0, non-commercial only ([CREDITS.md](../CREDITS.md)). Rain is CC0, and the five instruments are your own recordings.
+- **No credits, privacy or support pages.** Nothing in the app shows its version, credits or third-party licences, and there's no public page for either. The app makes no network requests (`npm run check:offline`) and has no analytics.
+- **Xcode project:** bundle ID `com.kylewillett.skyloom`, version 1.0 (build 1), iOS 17 minimum, iPhone and iPad, signed with team `Z22WUW2FXA`. Info.plist declares background audio and adding to Photos. The app has no privacy manifest of its own: Capacitor's core ships one, but `@capacitor/preferences` (UserDefaults) and `@capacitor/filesystem` don't.
+- **Tested only on an iPhone 14**, plus the iPhone and iPad simulators.
+
+## Scope
+
+In scope: everything in the plan's milestone 4 outline, saved scenes first.
+
+Out of scope:
+
+| Item | Where |
+| --- | --- |
+| Landing page, Smart App Banner, featuring nomination, launch posts, keyword tuning | Milestone 5 |
+| Releasing the approved version | Milestone 5, on launch day |
+| Sync between devices, accounts | Not planned (would cost the "Data Not Collected" label) |
+| In-app purchases | Only if the price decision calls for a one-time unlock; it would be a task of its own |
+| Analytics in the iOS app | Not planned unless open question 2 says otherwise |
+
+**Start T6's first steps now.** Enrolling in the Developer Program and reserving the name are your steps and don't depend on T1 to T5. Enrolment can take a few days, and the name isn't held until the App Store Connect record exists.
+
+**Before T1 changes the save format,** leave the current build on the iPhone 14 with an edited scene in it, so T3 can check the migration on the device.
+
+## Tasks
+
+| Task | Status | Commit |
+| --- | --- | --- |
+| T1. One saved scene per sky you make | Not started |  |
+| T2. Your scenes in the Scenes sheet | Not started |  |
+| T3. Rename, duplicate and delete | Not started |  |
+| T4. Replace the waves recording | Not started |  |
+| T5. About, privacy policy and support | Not started |  |
+| T6. Developer account and first upload | Not started |  |
+| T7. TestFlight beta | Not started |  |
+| T8. App Store listing | Not started |  |
+| T9. Submit for review | Not started |  |
+
+### T1. One saved scene per sky you make
+
+Saving stays automatic, with no Save button. The change is what it saves to.
+
+- **When a scene is made:** the first edit of a mood or an empty sky makes it one of your scenes, and every later edit saves to that scene. An edit is what calls `edited()` today: placing, moving or removing an object, or changing a control or a setting other than Volume. Choosing a mood or Empty sky and only listening saves nothing.
+- **Names:** an edited mood takes the mood's name and the lowest free number from 2 (the mood itself counts as the first): "Rain on Glass 2", then "Rain on Glass 3". An empty sky starts as "Untitled 1". The top bar shows the name, and " (edited)" is gone.
+- **Storage:** an index under `skyloom:scenes` (each scene's id, name, the mood it came from, when it was made and last edited) and each scene under `skyloom:scene:<id>`, so an edit writes only its own scene and the index. Plus `skyloom:open`, what to reopen at launch: a saved scene's id, a mood's id, or the empty sky. Same `readSaved` and `writeSaved`, so the iOS app uses Preferences and the web localStorage. A scene is a few KB, so no limit is needed.
+- **Launch** reopens what was open: a saved scene as it was saved, an unedited mood fresh from its preset, or an empty sky.
+- **Migration:** if there's no index yet, read `drift:scene`. An edited sky (`presetId` null) becomes your first scene and is reopened: "Rain on Glass (edited)" becomes "Rain on Glass 2", "Untitled" becomes "Untitled 1". An unedited mood just reopens that mood. Leave `drift:scene` in place, unused, so an older build still finds it; remove it in a later version.
+- **Everything that read the name:** file names (`slug()`), lock-screen Now Playing, and the dev-only Save as default, which should use the mood id stored with the scene instead of matching the name.
+- Saving when the app goes to the background works as it does today.
+
+**Done when:** editing Rain on Glass makes "Rain on Glass 2" and a reload reopens it; editing another mood makes a second scene and leaves the first as it was; and a `drift:scene` save from the current build comes back as your first scene, on the web and in the simulator.
+
+### T2. Your scenes in the Scenes sheet
+
+- **Your scenes** sits above the moods, most recently edited first, and doesn't show until you have one. The moods and Empty sky follow under their own heading, as today.
+- **Each card** has a small drawing of the scene's sky, its name and when it was last edited ("Just now", "12 min ago", "Yesterday", "14 Nov"). Draw the sky with [render.ts](../src/world/render.ts)'s `draw` into a canvas at the card's size: one still frame of the saved objects, cached by scene and edit time, so opening the sheet doesn't redraw every card.
+- **The open scene** is marked as the mood cards are today (`on`), with `aria-current` for screen readers.
+- Tapping a card opens the scene and closes the sheet, as a mood does. Opening a scene doesn't move it up the list; editing it does.
+
+**Done when:** with 30 saved scenes, the sheet opens without a visible pause and scrolls smoothly on the desktop and at phone width, every card shows its own sky, and the open scene is marked.
+
+### T3. Rename, duplicate and delete
+
+- **A ••• button** on each of your scene cards (at least 44 pt to tap) opens a small menu: Rename, Duplicate, Delete. The same menu on phone and desktop. It works from the keyboard (arrow keys, Enter, Esc closes and puts focus back on the button).
+- **Rename** turns the card's name into a text field. Enter or tapping away saves; Esc cancels; an empty name keeps the old one. Renaming the open scene updates the top bar and the lock screen. Names don't have to be unique.
+- **Duplicate** copies the scene with the next free number on its base name ("Night walk" → "Night walk 2"), at the top of the list, without opening it.
+- **Delete** happens at once, with a toast, "Deleted Rain on Glass 2 · Undo", for about 6 seconds instead of a confirmation. Undo puts it back as it was, in the same place. Toasts are text only today, so they need an action button. Deleting the open scene keeps the sky playing as an unsaved "Untitled"; Undo links it back to the scene if nothing has changed since.
+
+**Device results** (iPhone 14, for T1 to T3):
+
+| Check | Expected | Result |
+| --- | --- | --- |
+| Install over the current build, with an edited scene saved | It comes back as your first scene, named as T1 says | |
+| Edit a mood, force-quit, reopen | The same scene reopens, with the last edit | |
+| Edit, then go to the home screen and force-quit at once | The edit is kept | |
+| 30 scenes in the sheet | Opens and scrolls smoothly | |
+| Rename with the on-screen keyboard | The field stays visible above the keyboard | |
+| Delete the open scene, then Undo | Music never stops; the scene comes back, still open | |
+
+**Done when:** the table is filled in, and any problem it finds is fixed or moved to a later task.
+
+### T4. Replace the waves recording
+
+Do this whatever the price, so nothing in the app has a non-commercial licence.
+
+- Find a replacement: a CC0 recording on Freesound (filter by licence), a royalty-free library whose licence allows use in a paid app, or your own field recording. Breaking waves with some low rumble suit the loop best.
+- Run it through [prepare-textures.mjs](../scripts/prepare-textures.mjs), keeping the loop length and level close to today's, and listen for the seam.
+- Listen to every mood that uses waves (Open Sea, at least) and adjust if it now sits louder or quieter.
+- Update [CREDITS.md](../CREDITS.md) and remove the non-commercial warning.
+
+**Done when:** CREDITS.md has no non-commercial licence, and the waves loop plays without an audible seam.
+
+### T5. About, privacy policy and support
+
+Apple wants the privacy policy linked from the App Store listing and from inside the app (guideline 5.1.1), and a support URL on the listing.
+
+- **About sheet,** opened from a quiet "About Skyloom" line at the end of the Sound sheet: version and build, a link to the privacy policy and support pages, a support email, and credits: your instruments, the texture recordings, the fonts (OFL), and the open-source libraries with their licences (Tone.js, React, Capacitor and what they bundle). Generate the licence list from the runtime dependencies at build time rather than writing it by hand, so it stays current. Show the version from one place: set `package.json`'s version to 1.0.0 and keep Xcode's `MARKETING_VERSION` the same.
+- **Privacy policy:** Skyloom collects nothing. Scenes are stored on the device, recordings and clips stay there until you share them, there are no accounts, analytics or ads, and the app makes no network requests. Photos access is only for adding clips you choose to save. Contact address. Dated.
+- **Support page:** a contact address, and short answers to the questions people will have: playing with the silent switch on, playing with the screen locked, where recordings and clips go, how saved scenes work.
+- **A support address** that isn't your personal email, for example a forwarding alias on kylewillett.com.
+- **Hosting:** `skyloom.kylewillett.com`, set up like the portfolio with `/add-s3-deploy`: the web app at the root and the two pages at `/privacy` and `/support`. Milestone 5 adds the landing page there.
+
+**Done when:** both pages are live at their final URLs, the About sheet links to them, and its licence list covers every runtime dependency in the build.
+
+### T6. Developer account and first upload
+
+Your steps first, then the project changes.
+
+- **Enrol** in the Apple Developer Program ($99 a year), as an individual unless open question 3 says otherwise.
+- **Check the name** in [WIPO's Global Brand Database](https://branddb.wipo.int) (the plan's last open check), then **create the app** in App Store Connect: name "Skyloom: Ambient Music Maker", bundle ID `com.kylewillett.skyloom` (register it as an explicit App ID first), SKU `skyloom`, primary language English (U.S.). That reserves the name.
+- **Agreements:** if Skyloom is paid, sign the Paid Applications agreement and fill in tax and banking now, since they can take days to clear. Set the EU trader status: a trader's address, phone number and email are shown on the EU store page.
+- **Project:** switch signing to the paid team; add `ITSAppUsesNonExemptEncryption` = NO to Info.plist, since the app uses no encryption beyond what iOS provides; add a `PrivacyInfo.xcprivacy` to the app target declaring no tracking, no data collected, and the required-reason APIs the plugins use (likely UserDefaults, `CA92.1`, and file timestamps, `C617.1`). Confirm with Xcode's privacy report (Organizer → the archive → Generate Privacy Report).
+- **Upload:** archive and upload from Xcode (Product → Archive → Distribute App → App Store Connect). If that gets tedious through the beta, add an `npm run ios:release` script that bumps the build number and runs `xcodebuild archive` and `-exportArchive` with an App Store Connect API key kept in a gitignored file.
+
+**Done when:** the name is reserved, a build has processed in App Store Connect without warnings, and it installs on the iPhone 14 through TestFlight internal testing.
+
+### T7. TestFlight beta
+
+- **Yourself first,** as an internal tester, for a few days of normal use.
+- **External group** of 10 to 20 people, ideally from the iOS music and ambient community, plus friends with older devices. Write the beta description and what to test (build a scene from a mood and from nothing, record a clip and share it, play with the screen locked). The first external build goes through Beta App Review, usually within a day.
+- **Older devices:** at least one iPhone XS or XR and one 6th-generation iPad, the oldest that run iOS 17. Testers can read the debug badge (tap the wordmark five times) and send a screenshot. The iPad has 2 GB of memory, against milestone 3's 135.6 MB of decoded audio with every instrument loaded.
+- Ship at least one build update during the beta, so the update path is tested too.
+- Keep a table of what testers report and what was done about each.
+
+**Device results:**
+
+| Check | Expected | Result |
+| --- | --- | --- |
+| iPhone XS or XR: Begin listening with a 2-instrument scene | Within 2 s | |
+| iPhone XS or XR: a busy scene for 10 minutes | No late ticks, no dropouts, not hot | |
+| 6th-generation iPad: the same two checks | As above | |
+| 6th-generation iPad: load every instrument | No crash or reload | |
+| Crashes in App Store Connect | None open | |
+
+If an older device can't keep up, the options are lower object limits on slower devices or a higher minimum iOS version; decide with the numbers.
+
+**Done when:** at least 10 testers have used it for a week, the table is filled in, and every crash and blocking bug is fixed.
+
+### T8. App Store listing
+
+- **Screenshots:** 3 to 6 each for 6.9-inch iPhone (1320 × 2868) and 13-inch iPad (2064 × 2752); App Store Connect scales them down for smaller devices. Take them in the simulator (iPhone 17 Pro Max, the largest iPad Pro) with `xcrun simctl io booted screenshot`, with the status bar set to 9:41 and full battery (`xcrun simctl status_bar booted override`). Recommendation: real scenes with a short caption above each ("Place sounds on an open sky", "Always in tune", "Record a clip to share"). Check the sizes against Apple's screenshot specifications when you make them.
+- **App preview,** 15 to 30 seconds, made from the app only: record the iPhone 14's screen and sound with QuickTime (File → New Movie Recording, the iPhone as the camera), then cut and scale to 886 × 1920 with ffmpeg. Show placing objects and the music building. The iPad preview is optional.
+- **Text:** subtitle (30 characters), description, promotional text (170), and a first set of keywords (100 characters; milestone 5 tunes them). Category Music. Age rating questionnaire (all no, so 4+). Copyright "2026 Kyle Willett". Support and privacy URLs from T5.
+- **App Privacy:** Data Not Collected.
+
+**Done when:** every required field in App Store Connect is filled in and the screenshots and preview are uploaded.
+
+### T9. Submit for review
+
+- **Review notes** that show what's native, against guideline 4.2 ("minimum functionality"): the audio session (plays with the silent switch on, pauses for calls and when headphones disconnect), playback with the screen locked, lock-screen and Control Center controls, the share sheet and saving clips to Photos, haptics, saved scenes stored on the device, and that it works fully offline. Add how to try it in 30 seconds.
+- **Price and availability** from open question 1. Every country except China mainland, which needs an ICP filing number.
+- **Release:** choose "Manually release this version", so the approved version waits for milestone 5's launch date and its featuring nomination.
+- If it's rejected, fix, reply in Resolution Center, and resubmit. Record each round here.
+
+| Round | Submitted | Result | What changed |
+| --- | --- | --- | --- |
+| 1 | | | |
+
+**Done when:** the version shows Pending Developer Release in App Store Connect.
+
+## Open questions
+
+1. **Price** (decide before T6, since a paid app needs the Paid Applications agreement, tax and banking): free, paid up front ($3–5), or free with a one-time unlock. Recommendation: **free for 1.0.** It needs no agreements or StoreKit work, gets the most installs from the launch, and suits a portfolio piece; a paid tier can come later as an unlock. Paid up front is the alternative if income matters more than reach: the iOS music community is used to paying for apps.
+2. **Analytics:** recommendation, **none in the app**, which keeps the label at Data Not Collected. App Store Connect's App Analytics already gives installs by source through campaign links, which is what milestone 5's review needs.
+3. **Enrol as an individual or an organisation:** recommendation, **individual.** It's quicker, and your name as the seller fits a portfolio piece. An organisation needs a legal entity and a D-U-N-S number, which takes weeks.
+4. **Older devices:** do you know anyone with an iPhone XS or XR, or a 6th-generation iPad? If not, a used one costs little, or ask for them in the beta call.
+5. **Domain:** `skyloom.kylewillett.com` for now (the portfolio pattern, no new domain), or buy something like skyloommusic.com before the URLs go into the listing? Changing later means updating the listing and the app.
+
+## Definition of done
+
+- [ ] All tasks are Done.
+- [ ] The milestone table in [ios-app-plan.md](ios-app-plan.md) is updated.
