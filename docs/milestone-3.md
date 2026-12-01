@@ -261,5 +261,5 @@ Loading every instrument at Begin listening would make the start slower with eac
 
 ## Definition of done
 
-- [ ] All tasks are Done.
-- [ ] The milestone table in [ios-app-plan.md](ios-app-plan.md) is updated.
+- [x] All tasks are Done.
+- [x] The milestone table in [ios-app-plan.md](ios-app-plan.md) is updated.
