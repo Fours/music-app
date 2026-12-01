@@ -80,7 +80,7 @@ Milestone 1 found the audio engine solid and the drawing and audio lifecycle wea
 - Screenshots for the required iPhone and iPad sizes, and an app preview video made with Clip.
 - Privacy policy page and the App Privacy label. With no analytics or accounts, "no data collected" may be possible, which reviewers and users both like.
 - TestFlight beta with 10–20 people, ideally from the iOS music community. Include at least one iPhone XS or XR and one 6th-generation iPad, the oldest devices iOS 17 supports, since only an iPhone 14 has been tested.
-- Replace the waves recording, or get a licence for it: it's licensed for non-commercial use only (see [CREDITS.md](../CREDITS.md)). Do this before release if Skyloom is paid or might ever make money.
+- Replace the waves recording, or get a licence for it: it's licensed for non-commercial use only (see [CREDITS.md](../CREDITS.md)). Required before release, since Skyloom is paid.
 - Review notes that point out what's native (audio session, share sheet, lock-screen controls), because Apple rejects apps that are "just a website" (guideline 4.2).
 
 ### 5. Launch (outline)
@@ -94,12 +94,11 @@ Milestone 1 found the audio engine solid and the drawing and audio lifecycle wea
 
 ## Decisions to make
 
-Decided: the name, Skyloom (see [Name](#name)); that Skyloom doesn't mix with other apps' audio, reversing milestone 1, T2 (see [0002](decisions/0002-no-mixing-with-other-audio.md)); Capacitor (see [0001](decisions/0001-capacitor-for-ios.md)); and iOS 17 as the minimum version, set in the Xcode project (same record).
+Decided: the name, Skyloom (see [Name](#name)); that Skyloom doesn't mix with other apps' audio, reversing milestone 1, T2 (see [0002](decisions/0002-no-mixing-with-other-audio.md)); Capacitor (see [0001](decisions/0001-capacitor-for-ios.md)); iOS 17 as the minimum version, set in the Xcode project (same record); and the price, $1.99 paid up front with no in-app purchases (see [milestone 4](milestone-4.md)).
 
 Still open:
 
-1. **Price:** free, paid up front ($3–5), or free with a one-time unlock (for example extra scenes or longer clips). Subscriptions only make sense with a stream of new content.
-2. **Analytics** in the app or not. PostHog is the usual choice for web projects, but leaving it out keeps the privacy label clean.
+1. **Analytics** in the app or not. PostHog is the usual choice for web projects, but leaving it out keeps the privacy label clean.
 
 ## Prerequisites
 
