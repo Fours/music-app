@@ -37,7 +37,7 @@ Out of scope:
 | T3. Load instruments when they're needed | Done |  |
 | T4. A sound picker for 5 to 8 choices | Done |  |
 | T5. Your first instruments | Done |  |
-| T6. Check on the iPhone | In progress |  |
+| T6. Check on the iPhone | Done |  |
 
 ### T1. Instrument format and pipeline
 
@@ -230,6 +230,7 @@ Loading every instrument at Begin listening would make the start slower with eac
 - **decoded audio:** every texture loop and note loaded so far, as the 32-bit samples Web Audio keeps. In Chrome: 74.5 MB for the texture loops alone, 124.4 MB with every instrument.
 - **first note:** for each instrument, how long it took to have a note to play ([instrument-loader.ts](../src/audio/instrument-loader.ts)), marked "(at Begin)" when it loaded with the scene rather than being chosen while playing. The last four are shown.
 - A **load all** button next to the switches loads every instrument, for the memory check.
+- **Begin waits for fewer notes** (after the first iPhone run, which was about 0.2 s slower than before this milestone): Begin listening used to wait for every note of the scene's instruments, 36 files for a piano and a Rhodes. Now it waits only for each instrument's recordings within 6 semitones of where it's first played, in each layer, or the nearest one when it's played outside its recordings ([instrument-loader.ts](../src/audio/instrument-loader.ts), `loadNear`). The rest load while it plays, nearest first, and a playing instrument adds each as it arrives (T3). For a moment after Begin, a note further away can be stretched from a nearer recording. In Chrome, Rain on Glass's piano waited for 4 files instead of 18 (0.20 s, from 0.25), and all 18 had arrived a few seconds later.
 
 **How to run the checks.**
 
@@ -243,12 +244,12 @@ Loading every instrument at Begin listening would make the start slower with eac
 
 | Check | Expected | Result |
 | --- | --- | --- |
-| Time from Begin listening to sound, with a scene that uses 2 instruments | No slower than before this milestone |  |
-| Choosing an instrument that isn't loaded yet | Plays within a second |  |
-| A busy scene with 3 instruments, 10 minutes | No dropouts, no late notes in the debug badge |  |
-| Memory with every instrument loaded (Xcode's Debug navigator) | Write it down; flag anything over 300 MB |  |
-| App size | Write it down |  |
-| [onset-check.html](../scripts/onset-check.html) in Safari on the iPhone | Every note starts within 5 ms |  |
+| Time from Begin listening to sound, with a scene that uses 2 instruments | No slower than before this milestone (`660185a`: 1.17, 1.14 and 1.16 s) | **Passed** after Begin was changed to wait for fewer notes (see What's built): 1.19, 1.19 and 1.16 s with a piano orbit and a Rhodes orbit, within 0.03 s of before. Before the change: 1.37, 1.33 and 1.43 s (36 files) |
+| Choosing an instrument that isn't loaded yet | Plays within a second | Passed: Harpsichord's first note in 18 ms |
+| A busy scene with 3 instruments, 10 minutes | No dropouts, no late notes in the debug badge | Passed: 0 late ticks |
+| Memory with every instrument loaded (the badge's decoded audio; see How to run the checks) | Write it down; flag anything over 300 MB | 135.6 MB of decoded audio |
+| App size | Write it down | 13.5 MB installed (iPhone Storage). The Release `.app` went from 6.7 MB at `660185a` to 10 MB |
+| [onset-check.html](../scripts/onset-check.html) in Safari on the iPhone | Every note starts within 5 ms | Passed: the latest of 55 notes at 1.9 ms |
 
 **Done when:** the table is filled in, and any problem it finds is fixed or moved to a later task.
 

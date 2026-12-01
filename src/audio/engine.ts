@@ -62,11 +62,13 @@ export class AudioEngine {
   readonly instruments = new InstrumentLoader(this.samples, (file) => loadSample(`${import.meta.env.BASE_URL}samples/${file}`))
 
   /**
-   * Builds the audio graph and loads the texture loops plus every note of
-   * `instruments`, the ones the scene starts with. An instrument that can't
-   * load doesn't stop it: InstrumentLoader.onFailed hears about it.
+   * Builds the audio graph and loads the texture loops plus the notes of
+   * `instruments`, the ones the scene starts with, near where each is played
+   * (InstrumentLoader.loadNear); their other notes keep loading after. An
+   * instrument that can't load doesn't stop it: InstrumentLoader.onFailed
+   * hears about it. Returns how many instrument notes it waited for.
    */
-  async init(onProgress?: (p: number) => void, instruments: { id: SoundId; nearMidi: number }[] = []) {
+  async init(onProgress?: (p: number) => void, instruments: { id: SoundId; nearMidi: number }[] = []): Promise<number> {
     // Prefer stable playback over low latency; nothing here is played live.
     // iOS: ignore the mute switch, and take over from other apps' audio (decision 0002).
     const nav = navigator as Navigator & { audioSession?: { type: string } }
@@ -102,23 +104,26 @@ export class AudioEngine {
     delayTone.connect(mix)
 
     let done = 0
-    const total = TEXTURE_FILES.length + instruments.reduce((n, i) => n + this.instruments.fileCount(i.id), 0)
-    const step = () => onProgress?.(++done / total)
+    let total = TEXTURE_FILES.length
+    // The bar follows the files Begin waits for; notes loading after it stops counting at full.
+    const step = () => onProgress?.(Math.min(1, ++done / total))
     const buffers = this.samples
     this.instruments.atBegin = true
-    const loading = Promise.all([
+    const near = instruments.map((i) => this.instruments.loadNear(i.id, i.nearMidi, step))
+    this.instruments.atBegin = false
+    total += near.reduce((n, l) => n + l.count, 0)
+    await Promise.all([
       reverb.ready,
       ...TEXTURE_FILES.map(async (file) => {
         buffers[file] ??= await loadSample(`${import.meta.env.BASE_URL}samples/${file}`)
         step()
       }),
-      ...instruments.map((i) => this.instruments.load(i.id, i.nearMidi, step)),
+      ...near.map((l) => l.ready),
     ])
-    this.instruments.atBegin = false
-    await loading
 
     this.buses = { dry, reverb, delay: this.delay, buffers, instruments: this.instruments }
     this.ready = true
+    return total - TEXTURE_FILES.length
   }
 
   applySettings(s: Settings) {

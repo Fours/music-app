@@ -6,6 +6,13 @@ import { sampledInstrument } from './sounds'
 /** Notes fetched at once for one instrument. */
 const PARALLEL = 4
 
+/**
+ * Begin listening waits only for an instrument's notes this close to where
+ * it's first played: the nearest recording on each side, every 6 semitones,
+ * in each layer. The rest arrive while it plays (milestone 3, T6).
+ */
+export const NEAR_SEMITONES = 6
+
 /** How long an instrument took to have a note to play, for the debug badge (milestone 3, T6). */
 export interface FirstNote {
   id: SoundId
@@ -19,6 +26,10 @@ interface Load {
   files: string[]
   loaded: number
   failed: number
+  /** Notes tried so far, loaded or not. */
+  tried: Set<string>
+  /** Promises waiting for some of the notes, resolved once all of theirs are tried. */
+  waiters: { files: string[]; resolve: () => void }[]
   done: Promise<void>
 }
 
@@ -60,7 +71,7 @@ export class InstrumentLoader {
     const inst = sampledInstrument(id)
     if (!inst) return Promise.resolve()
     const files = noteFiles(inst, nearMidi)
-    const load: Load = { files, loaded: 0, failed: 0, done: Promise.resolve() }
+    const load: Load = { files, loaded: 0, failed: 0, tried: new Set(), waiters: [], done: Promise.resolve() }
     this.loads.set(id, load)
     const queue = [...files]
     const started = performance.now()
@@ -76,6 +87,12 @@ export class InstrumentLoader {
           load.failed++
           console.warn(`Could not load ${file}: ${err instanceof Error ? err.message : String(err)}`)
         }
+        load.tried.add(file)
+        load.waiters = load.waiters.filter((w) => {
+          if (!w.files.every((f) => load.tried.has(f))) return true
+          w.resolve()
+          return false
+        })
         onFile?.()
       }
     }
@@ -89,6 +106,23 @@ export class InstrumentLoader {
     })
     this.onChange?.()
     return load.done
+  }
+
+  /**
+   * Starts loading `id` like load(), but resolves once its notes within
+   * NEAR_SEMITONES of `nearMidi` have been tried, so it can start playing
+   * while the rest arrive. `count` is how many that is, for a progress bar.
+   */
+  loadNear(id: SoundId, nearMidi: number, onFile?: () => void): { count: number; ready: Promise<void> } {
+    const inst = sampledInstrument(id)
+    if (!inst) return { count: 0, ready: Promise.resolve() }
+    const near = nearFiles(inst, nearMidi)
+    const done = this.load(id, nearMidi, onFile)
+    const load = this.loads.get(id)
+    if (!load || near.every((f) => load.tried.has(f))) return { count: near.length, ready: done }
+    // Resolved when the near notes are tried, or when every note is (if a load failed outright).
+    const ready = new Promise<void>((resolve) => load.waiters.push({ files: near, resolve }))
+    return { count: near.length, ready: Promise.race([ready, done]) }
   }
 
   /** How many note files `id` has, for a progress bar. */
@@ -112,6 +146,19 @@ export class InstrumentLoader {
     this.noteListeners.add(listener)
     return () => this.noteListeners.delete(listener)
   }
+}
+
+/**
+ * An instrument's note files within NEAR_SEMITONES of `midi`, in every layer;
+ * or, when it's played outside its recordings, the nearest one in each layer.
+ */
+function nearFiles(inst: Instrument, midi: number): string[] {
+  const near = inst.layers.flatMap((layer) =>
+    Object.entries(layer.notes)
+      .filter(([note]) => Math.abs(Tone.Frequency(note).toMidi() - midi) <= NEAR_SEMITONES)
+      .map(([, file]) => file),
+  )
+  return near.length ? near : noteFiles(inst, midi).slice(0, inst.layers.length)
 }
 
 /** An instrument's note files, nearest `midi` first, alternating its layers at the same distance. */
