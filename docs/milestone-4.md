@@ -40,7 +40,7 @@ Out of scope:
 
 | Task | Status | Commit |
 | --- | --- | --- |
-| T1. One saved scene per sky you make | Not started |  |
+| T1. One saved scene per sky you make | Done |  |
 | T2. Your scenes in the Scenes sheet | Not started |  |
 | T3. Rename, duplicate and delete | Not started |  |
 | T4. Replace the waves recording | Not started |  |
@@ -61,6 +61,21 @@ Saving stays automatic, with no Save button. The change is what it saves to.
 - **Migration:** if there's no index yet, read `drift:scene`. An edited sky (`presetId` null) becomes your first scene and is reopened: "Rain on Glass (edited)" becomes "Rain on Glass 2", "Untitled" becomes "Untitled 1". An unedited mood just reopens that mood. Leave `drift:scene` in place, unused, so an older build still finds it; remove it in a later version.
 - **Everything that read the name:** file names (`slug()`), lock-screen Now Playing, and the dev-only Save as default, which should use the mood id stored with the scene instead of matching the name.
 - Saving when the app goes to the background works as it does today.
+
+**What's built.**
+
+- **Library:** [scenes.ts](../src/app/scenes.ts) keeps the index, makes and names scenes (`nextName`), saves them, records what's open, and migrates the old save. It only talks to the storage it's given, so [scenes.test.ts](../src/app/scenes.test.ts) runs it against a Map. `npm test` runs Vitest, new in this task.
+- **Keys:** `skyloom:scenes` is the index (`id`, `name`, `from`, `createdAt`, `editedAt`), `skyloom:scene:<id>` is `{ v: 1, scene }`, and `skyloom:open` is `{ v: 1, open, volume }`, where `open` is a scene id, a mood id, or the empty sky with its settings. A save writes the scene, then the index, then what's open, so the index never names a missing scene and what's open is always in it.
+- **Volume (decided):** the listener's volume lives in `skyloom:open`, not in the scene. Turning it isn't an edit, so it never makes a scene or moves one up the list, and an unedited mood keeps your volume across launches.
+- **Edits:** the first `edited()` on a mood or empty sky makes the scene; later ones mark it edited, and the 600 ms autosave writes it. Switching scenes saves an edit still waiting on that timer first. The UI store has `sceneId`, `from` (the mood a sky came from) and `scenes` (the index, for T2).
+- **" (edited)" is gone:** `slug()` and Now Playing use the name as it is, and Save as default picks its mood from `from`.
+- **Migration:** with no index, an edited `drift:scene` becomes the first scene ("Open Sea (edited)" → "Open Sea 2", "Untitled" → "Untitled 1") and an unedited mood reopens. The index is written at once, so it runs only once. `drift:scene` is left in place.
+
+**Checks:**
+
+- **Unit tests** (13): numbering, a second edit of the same mood ("Rain on Glass 3"), "Untitled 1" and up, the three Done-when items, an edit writing only its own scene, the index and what's open, reopening a mood or empty sky with its volume, a missing scene falling back to the default, and each migration case.
+- **Web** (dev server, from empty storage): choosing Rain on Glass wrote only `skyloom:open`; adding a chime made "Rain on Glass 2" (8 objects), and a reload reopened it. Choosing Open Sea and adding a pulse made "Open Sea 2" and left Rain on Glass 2's stored scene and index entry byte for byte the same. A volume change didn't move `editedAt`. Removing an object and switching mood at once still saved the removal. The simulator's old save, put in `drift:scene`, reloaded as "Open Sea 2" with its 8 objects. No console errors.
+- **Simulator** (iPhone 17 Pro): the build before this task, with "Open Sea (edited)" (8 objects) saved, then this build installed over it: it opened "Open Sea 2" with the same 8 objects, with `drift:scene` still there. Adding a chime, going to the home screen and force-quitting reopened it with the chime.
 
 **Done when:** editing Rain on Glass makes "Rain on Glass 2" and a reload reopens it; editing another mood makes a second scene and leaves the first as it was; and a `drift:scene` save from the current build comes back as your first scene, on the web and in the simulator.
 

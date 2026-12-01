@@ -10,9 +10,8 @@ import type { Store, UIState } from './store'
  * same card for the website.
  */
 
-/** The scene's name without the top bar's "(edited)". */
 function title(s: UIState) {
-  return s.sceneName.replace(/ \(edited\)$/, '')
+  return s.sceneName || 'Untitled'
 }
 
 /**

@@ -15,6 +15,7 @@ import { ClipRecorder, clipType } from './clip'
 import { AudioSession, hasNativeAudio, otherAudioPlaying } from './native-audio'
 import { connectNowPlaying } from './now-playing'
 import { clearShareFiles, openShareSheet, writeShareFile } from './share'
+import { SceneLibrary, type Restored } from './scenes'
 import { readSaved, writeSaved } from './storage'
 import { createStore, type CaptureKind, type ClipShape, type Preview, type UIState } from './store'
 
@@ -41,6 +42,9 @@ export class Controller {
     dragging: false,
     sceneName: '',
     presetId: null,
+    sceneId: null,
+    from: null,
+    scenes: [],
     settings: PRESETS[0].build().settings,
     version: 0,
     capture: null,
@@ -85,21 +89,38 @@ export class Controller {
   }
 
   private restored: Promise<void> | null = null
+  private library = new SceneLibrary({ read: readSaved, write: writeSaved }, PRESETS)
+  /** Your scenes are loaded, so a first edit can name a new one without clashing. */
+  private libraryReady = false
+  /** The open scene has edits that aren't saved yet. */
+  private dirty = false
 
   /**
-   * Loads the autosaved scene, then starts autosaving. Reading the save is
-   * async in the iOS app, so main.tsx waits for this before the first render.
-   * Autosave starts only afterwards, so the default scene can't overwrite the
-   * save while it loads.
+   * Reopens what was open last time, then starts autosaving. Reading is async
+   * in the iOS app, so main.tsx waits for this before the first render.
+   * Autosave starts only afterwards, so the default scene can't overwrite
+   * what was open while it loads.
    */
   restore(): Promise<void> {
-    return (this.restored ??= readSaved(SAVE_KEY)
-      .then((raw) => {
-        const saved = parseSaved(raw)
-        if (saved) this.loadScene(saved.scene, saved.presetId)
+    return (this.restored ??= this.library
+      .load()
+      .then((restored) => {
+        this.ui.set({ scenes: this.library.list })
+        if (restored) this.reopen(restored)
       })
-      .catch((err) => console.warn(`Could not load the saved scene: ${String(err)}`))
-      .finally(() => this.autosave()))
+      .catch((err) => console.warn(`Could not load your scenes: ${String(err)}`))
+      .finally(() => {
+        this.libraryReady = true
+        this.autosave()
+      }))
+  }
+
+  private reopen(r: Restored) {
+    if (r.kind === 'mood') this.loadPreset(r.id)
+    else if (r.kind === 'empty') this.loadScene({ name: 'Untitled', settings: r.settings, objects: [] }, null)
+    else this.loadScene(r.scene, null, r.meta.id)
+    if (r.volume !== undefined) this.ui.set((s) => ({ settings: { ...s.settings, volume: r.volume! } }))
+    engine.applySettings(this.settings)
   }
 
   /** Saves whenever the scene changes, so a reload picks up where you left off. */
@@ -131,10 +152,17 @@ export class Controller {
     return version * 1000 + Math.round(settings.volume * 100)
   }
 
+  /** Writes the open scene if it has edits, and what's open with the volume. */
   private save() {
-    const { sceneName, settings, presetId } = this.ui.get()
-    const scene: Scene = { name: sceneName, settings, objects: this.world.objects }
-    void writeSaved(SAVE_KEY, JSON.stringify({ v: 2, presetId, scene }))
+    const { sceneId, sceneName, settings, presetId } = this.ui.get()
+    if (sceneId && this.dirty) {
+      this.dirty = false
+      void this.library.save(sceneId, { name: sceneName, settings, objects: this.world.objects })
+    }
+    void this.library.setOpen(
+      sceneId ? { kind: 'scene', id: sceneId } : presetId ? { kind: 'mood', id: presetId } : { kind: 'empty', settings },
+      settings.volume,
+    )
   }
 
   /** Each object's slider values this tick, for the audio. */
@@ -440,7 +468,10 @@ export class Controller {
 
   // ------------------------------------------------------------ scenes
 
-  loadScene(scene: Scene, presetId: string | null) {
+  /** Shows a scene: a mood's (`presetId`), one of yours (`sceneId`), or an empty sky (neither). */
+  loadScene(scene: Scene, presetId: string | null, sceneId: string | null = null) {
+    // A scene being left can still have its last edit waiting to save.
+    if (this.dirty) this.save()
     this.world.objects = structuredClone(scene.objects)
     // An older save, or one with an instrument that's since been removed, gets each kind's default sound.
     checkSounds(this.world.objects)
@@ -449,6 +480,8 @@ export class Controller {
     this.ui.set((s) => ({
       sceneName: scene.name,
       presetId,
+      sceneId,
+      from: presetId ?? this.library.find(sceneId)?.from ?? null,
       selectedId: null,
       settings: { ...scene.settings, volume: s.phase === 'welcome' ? scene.settings.volume : s.settings.volume },
       version: s.version + 1,
@@ -484,7 +517,8 @@ export class Controller {
       this.toast(`Couldn't save ${p.name}: ${e instanceof Error ? e.message : e}`, 6000)
       return
     }
-    this.ui.set({ presetId: id, sceneName: p.name })
+    if (this.dirty) this.save()
+    this.ui.set({ presetId: id, sceneId: null, from: id, sceneName: p.name })
     this.toast(`Saved as ${p.name}. Commit ${PRESET_SCENES_FILE} to keep it.`, 6000)
   }
 
@@ -536,13 +570,29 @@ export class Controller {
     this.edited()
   }
 
-  /** Mark the scene as the user's own once they change it. */
+  /**
+   * Something in the sky changed. The first edit of a mood or an empty sky
+   * makes it one of your scenes; every edit saves to that scene.
+   */
   edited() {
+    const s = this.ui.get()
+    let { sceneId, sceneName } = s
+    if (!sceneId && this.libraryReady) {
+      const meta = this.library.create(s.presetId)
+      sceneId = meta.id
+      sceneName = meta.name
+    }
+    if (sceneId) {
+      this.library.touch(sceneId)
+      this.dirty = true
+    }
     this.ui.set((s) => ({
       version: s.version + 1,
       objectCount: this.world.objects.length,
       presetId: null,
-      sceneName: s.presetId ? `${s.sceneName} (edited)` : s.sceneName,
+      sceneId,
+      sceneName,
+      scenes: this.library.list,
     }))
   }
 
@@ -760,39 +810,9 @@ export class Controller {
   }
 }
 
-/** From when the app was called Drift. Users never see it, and renaming it would only add a migration. */
-const SAVE_KEY = 'drift:scene'
-
-function parseSaved(raw: string | null): { scene: Scene; presetId: string | null } | null {
-  try {
-    if (!raw) return null
-    const data = JSON.parse(raw)
-    if ((data?.v !== 1 && data?.v !== 2) || !Array.isArray(data.scene?.objects)) return null
-    // v1 stored volumes for a linear slider; move them to the same loudness on the decibel slider.
-    if (data.v === 1) {
-      const toDb = (v: unknown, ref: number) =>
-        typeof v === 'number' && v > 0
-          ? Math.round(Math.max(0.1, Math.min(1, ref + (20 * Math.log10(v / ref)) / 36)) * 100) / 100
-          : v
-      for (const o of data.scene.objects) o.volume = toDb(o.volume, 0.75)
-      if (data.scene.settings) data.scene.settings.volume = toDb(data.scene.settings.volume, 0.8)
-    }
-    // Repair positions from older saves that could store null (from NaN).
-    const pos = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0.5)
-    for (const o of data.scene.objects) {
-      o.x = pos(o.x)
-      o.y = pos(o.y)
-    }
-    return { scene: data.scene, presetId: data.presetId ?? null }
-  } catch {
-    return null
-  }
-}
-
 const slug = (s: string) =>
   s
     .toLowerCase()
-    .replace(/\(edited\)/, '')
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
 

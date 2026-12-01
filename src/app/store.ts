@@ -1,3 +1,4 @@
+import type { SceneMeta } from './scenes'
 import { useSyncExternalStore } from 'react'
 import type { Settings, SoundId } from '../world/types'
 
@@ -41,7 +42,14 @@ export interface UIState {
   /** A touch drag is under way; the inspector steps aside so it doesn't cover the object. */
   dragging: boolean
   sceneName: string
+  /** The mood on screen while it's unedited; null once it's edited, and for an empty sky. */
   presetId: string | null
+  /** The saved scene on screen, or null for an unedited mood or empty sky. */
+  sceneId: string | null
+  /** The mood the sky on screen came from, edited or not. */
+  from: string | null
+  /** Your scenes, in the order they were made. */
+  scenes: SceneMeta[]
   settings: Settings
   /** Bumped whenever object parameters change, so panels re-read them. */
   version: number

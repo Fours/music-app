@@ -159,10 +159,9 @@ export function ScenesPanel() {
  * can build a mood in the app and ship it. Picks the mood this sky came from.
  */
 function SaveAsPreset() {
-  const sceneName = useStore(app.ui, (s) => s.sceneName)
-  const from = PRESETS.find((p) => sceneName.replace(/ \(edited\)$/, '') === p.name)
+  const from = useStore(app.ui, (s) => s.from)
   const [chosen, setChosen] = useState<string | null>(null)
-  const id = chosen ?? from?.id ?? PRESETS[0].id
+  const id = chosen ?? from ?? PRESETS[0].id
   return (
     <div className="dev-save">
       <label>

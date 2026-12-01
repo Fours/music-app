@@ -12,7 +12,7 @@ Ambient music you shape by hand. Skyloom is a generative canvas: you place glowi
 | **Orbit**   | An ostinato. Beads around a ring sound as they pass the marker. Drag a bead outward to raise its note, or mute a step from its panel. Every step lands on an eighth-note grid; bigger rings step slower (16ths up to quarters), and Offset nudges one ahead of or behind the beat. |
 | **Texture** | Rain, wind, waves or embers. It tints the sky and sounds brighter higher up.                                                                                                                      |
 
-Each object's panel has a few controls. The **Sound** panel sets the mood (scale), key, tempo, reverb space and volume. **Scenes** loads one of six starting points. **Record** captures what you hear and downloads it as a WAV file. **Clip** records a video of the sky with the music, ready to share: MP4 in Safari and Chrome, WebM in Firefox. It leaves out selection and editing marks, adds a small wordmark, and stops itself at five minutes. Your scene is saved in the browser automatically.
+Each object's panel has a few controls. The **Sound** panel sets the mood (scale), key, tempo, reverb space and volume. **Scenes** loads one of six starting points. **Record** captures what you hear and downloads it as a WAV file. **Clip** records a video of the sky with the music, ready to share: MP4 in Safari and Chrome, WebM in Firefox. It leaves out selection and editing marks, adds a small wordmark, and stops itself at five minutes. Saving is automatic: the first change to a mood or an empty sky makes it one of your scenes ("Rain on Glass 2", "Untitled 1"), every later change saves to it, and the app reopens whatever was open.
 
 **Canvas controls**
 
@@ -29,6 +29,7 @@ npm run dev
 
 - `npm run build`: typecheck and production build.
 - `npm run lint`: oxlint.
+- `npm test`: unit tests (Vitest).
 - `npm run check:offline`: checks that the build in `dist/` loads nothing from the network, which the iOS app needs.
 - `npm run ios`: builds, runs the offline check, copies the build into the iOS project with `cap sync`, and opens it in Xcode.
 - `node scripts/prepare-instruments.mjs`: turns the note recordings in `samples-src/instruments/<id>/` into the sampled instruments in `public/samples/instruments/` and their manifest, `src/audio/instruments.ts`. Needs ffmpeg. As with the textures, only the prepared files are in git. The format is in [docs/decisions/0003-instrument-format.md](docs/decisions/0003-instrument-format.md).
