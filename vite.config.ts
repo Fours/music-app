@@ -2,6 +2,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
+import { licences, packageOf } from './scripts/licences.mjs'
+import { SUPPORT_EMAIL } from './src/support.ts'
 
 const PRESET_SCENES = join(import.meta.dirname, 'src/world/preset-scenes.json')
 
@@ -63,7 +65,67 @@ function formatScenes(saved: Record<string, { settings: object; objects: object[
   return ids.length ? `{\n${scenes.join(',\n')}\n}\n` : '{}\n'
 }
 
+/**
+ * The open-source licences for the About sheet, as /licences.json: served on
+ * the dev server, and written into the build. The build fails if the bundle
+ * uses a package the list (read from package-lock.json) doesn't have.
+ */
+function licenceList(): Plugin {
+  return {
+    name: 'skyloom-licences',
+    configureServer(server) {
+      server.middlewares.use('/licences.json', (_req, res) => {
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify(licences()))
+      })
+    },
+    generateBundle(_options, bundle) {
+      const list = licences()
+      const listed = new Set(list.map((p) => p.name))
+      const used = new Set<string>()
+      for (const out of Object.values(bundle)) {
+        if (out.type !== 'chunk') continue
+        for (const id of out.moduleIds) {
+          const p = packageOf(id)
+          if (p) used.add(p)
+        }
+      }
+      if (used.size === 0) this.error('licences: found no packages in the bundle, so the check would pass on anything')
+      const missing = [...used].filter((p) => !listed.has(p))
+      if (missing.length) this.error(`licences: the bundle uses ${missing.join(', ')}, which the licence list doesn't have`)
+      this.emitFile({ type: 'asset', fileName: 'licences.json', source: JSON.stringify(list) })
+    },
+  }
+}
+
+/** Fills in %SUPPORT_EMAIL% in the privacy and support pages, from src/support.ts. */
+function supportEmail(): Plugin {
+  return {
+    name: 'skyloom-support-email',
+    transformIndexHtml: (html) => html.replaceAll('%SUPPORT_EMAIL%', SUPPORT_EMAIL),
+  }
+}
+
+const pkg = JSON.parse(readFileSync(join(import.meta.dirname, 'package.json'), 'utf8'))
+const pbxproj = readFileSync(join(import.meta.dirname, 'ios/App/App.xcodeproj/project.pbxproj'), 'utf8')
+const build = pbxproj.match(/CURRENT_PROJECT_VERSION = (\w+);/)?.[1]
+if (!build) throw new Error('No CURRENT_PROJECT_VERSION in the Xcode project')
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), savePresets()],
+  plugins: [react(), savePresets(), licenceList(), supportEmail()],
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    __APP_BUILD__: JSON.stringify(build),
+  },
+  build: {
+    rolldownOptions: {
+      // The app, plus the two pages the App Store listing and the About sheet link to.
+      input: {
+        main: join(import.meta.dirname, 'index.html'),
+        privacy: join(import.meta.dirname, 'privacy/index.html'),
+        support: join(import.meta.dirname, 'support/index.html'),
+      },
+    },
+  },
 })

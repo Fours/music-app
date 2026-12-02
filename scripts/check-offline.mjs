@@ -15,7 +15,15 @@ const ALLOWED = [
   /^https?:\/\/www\.w3\.org\//, // XML namespaces (SVG, XLink, MathML)
   /^https:\/\/react\.dev\/errors\//, // React's error-message links
   /^https:\/\/github\.com\/Tonejs\/Tone\.js\/wiki\//, // Tone.js warning text
+  // Links in the About sheet, which open in Safari.
+  /^https:\/\/skyloom\.kylewillett\.com(\/|$)/, // the privacy policy and support page
+  /^https:\/\/freesound\.org\//, // the recordings, from CREDITS.md
+  /^https:\/\/creativecommons\.org\//, // their licences
 ]
+
+// Files the app never loads as code: the About sheet's licence texts (full of
+// URLs that are only text), and the website's own pages.
+const SKIP = [/^licences\.json$/, /^privacy\//, /^support\//]
 
 const URL_RE = /(?:https?:)?\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?::\d+)?[^\s"'`)<>\\]*/gi
 
@@ -37,7 +45,7 @@ walk(DIST)
 const problems = []
 
 for (const file of files) {
-  if (!TEXT.has(extname(file))) continue
+  if (!TEXT.has(extname(file)) || SKIP.some((re) => re.test(relative(DIST, file)))) continue
   const text = readFileSync(file, 'utf8')
   for (const [url] of text.matchAll(URL_RE)) {
     if (!ALLOWED.some((re) => re.test(url))) problems.push(`${relative(DIST, file)}: external URL ${url}`)

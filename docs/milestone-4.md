@@ -44,7 +44,7 @@ Out of scope:
 | T2. Your scenes in the Scenes sheet | Done |  |
 | T3. Rename, duplicate and delete | Done |  |
 | T4. Replace the waves recording | Done |  |
-| T5. About, privacy policy and support | Not started |  |
+| T5. About, privacy policy and support | In progress |  |
 | T6. Developer account and first upload | Not started |  |
 | T7. TestFlight beta | Not started |  |
 | T8. App Store listing | Not started |  |
@@ -187,6 +187,33 @@ Apple wants the privacy policy linked from the App Store listing and from inside
 - **A support address** that isn't your personal email, for example a forwarding alias on kylewillett.com.
 - **Hosting:** `skyloom.kylewillett.com`, set up like the portfolio with `/add-s3-deploy`, with the two pages at `/privacy` and `/support`. Whether the web app goes at the root depends on open question 1: a free web version of a paid app should say what the app adds and link to it. Milestone 5 adds the landing page there.
 
+**What's built.**
+
+- **About sheet** ([About.tsx](../src/components/About.tsx)), from "About Skyloom" at the end of the Sound sheet: the version, links to Support and the Privacy policy, the support address, the instruments and texture recordings (read from [CREDITS.md](../CREDITS.md) by [credits.ts](../src/credits.ts), so the two can't differ), and the open-source licences. On the web it also says what the iPhone and iPad app adds; the App Store link follows in T6, once the app has an ID. Links open in Safari.
+- **Version:** `package.json` is 1.0.0 and Xcode's `MARKETING_VERSION` is now 1.0.0 too (was 1.0). [vite.config.ts](../vite.config.ts) reads the version from `package.json` and the build number from Xcode's `CURRENT_PROJECT_VERSION`. The iOS app shows "Version 1.0.0 (1)"; the web shows "Version 1.0.0".
+- **Licence list,** generated at build time by [licences.mjs](../scripts/licences.mjs) into `licences.json`, which the sheet loads when it opens (38 KB, 7 KB gzipped). It's every production package in `package-lock.json` (18, all MIT, ISC, 0BSD or OFL-1.1) with its LICENSE file, plus:
+  - **Apache Cordova** (Apache 2.0, with its NOTICE), which isn't a package of its own: Capacitor ships Cordova code in its iOS runtime, in `cordova.js` (which `cap sync` copies into the app) and in the keyboard plugin.
+  - **The Swift packages the iOS app links,** from Xcode's `Package.resolved`: `capacitor-swift-pm` (Capacitor's runtime as a binary) and `ion-ios-filesystem` (pulled in by the filesystem plugin). Their checkouts aren't in the repo, so their licences are kept in [scripts/swift-licences/](../scripts/swift-licences/), and the list fails to build if a new pin has none.
+  - **The build fails** if the bundle uses a package from `node_modules` that the list doesn't have. Checked by dropping `tone` from the list: the build stopped with "the bundle uses tone, which the licence list doesn't have".
+- **Support address:** `skyloom.app@gmail.com`, a Gmail account of its own, so replies don't come from your personal address. It's in [support.ts](../src/support.ts) with the two URLs; the build writes it into both pages.
+- **Pages:** [privacy/index.html](../privacy/index.html) and [support/index.html](../support/index.html), built by Vite as extra entry points, in the app's type with a stylesheet of their own. The privacy policy covers the app and the website, dated 1 December 2026. The support page answers the silent switch, playing with the screen locked, where recordings and clips go, how scenes are saved, and refunds (Apple's reportaproblem.apple.com).
+- **Hosting:** `npm run deploy` ([deploy.sh](../scripts/deploy.sh), set up like the portfolio, prefix `skyloom`), with the one-time AWS steps in [DEPLOY.md](../DEPLOY.md). Two changes from the portfolio's script: only `assets/` gets the year-long immutable cache, because `samples/` and `licences.json` keep their names when they change; and a CloudFront Function, [index-rewrite.js](../deploy/index-rewrite.js), serves `/privacy` and `/support` from their `index.html`, since S3 behind OAC has no directory index. The policy says no visit logs are kept, so DEPLOY.md says to leave the distribution's logging off.
+- **Offline check:** allows the links the About sheet opens (the site, freesound.org, creativecommons.org) and skips `licences.json` and the two pages, whose URLs are text the app never fetches. The pages ship inside the iOS app too, a few KB that are never opened there.
+
+**Checks:**
+
+- **Unit tests** (11 new, 47 in all):
+  - The licence list matches `npm ls --omit=dev` exactly and has every Swift package in `Package.resolved`.
+  - Every entry has an allowed licence and its full text.
+  - Every package containing Apache-licensed code is covered by the Cordova entry.
+  - Module ids map to their packages.
+  - The About sheet's URLs are pages the build has.
+  - `MARKETING_VERSION` equals `package.json`'s version in every configuration, and there's one build number.
+  - CREDITS.md's rows all reach the About sheet.
+- **Web** (dev server): the About sheet opens from the Sound sheet, lists 21 licences and opens each one's text, with no console errors. Both pages read well at desktop and phone width.
+- **Simulator** (iPhone 17 Pro): "Version 1.0.0 (1)", no web note, and Privacy policy opens Safari at skyloom.kylewillett.com (not live yet, so Safari couldn't find the server).
+- **Not done yet:** the pages aren't live. That needs the one-time AWS setup in DEPLOY.md, then `npm run deploy`, then a check of `/`, `/privacy` and `/support`.
+
 **Done when:** both pages are live at their final URLs, the About sheet links to them, and its licence list covers every runtime dependency in the build.
 
 ### T6. Developer account and first upload
@@ -253,12 +280,12 @@ If an older device can't keep up, the options are lower object limits on slower 
 
 Price is decided: **$1.99, paid up front** (no in-app purchases). That also settles the plan's open question 1.
 
-1. **The web version** (decide before T5 deploys): with a paid app, a free web version at the same domain can undercut it. Options: keep it free as a taster that says what the app adds (lock-screen play, the share sheet, clips saved to Photos) and links to the App Store; trim it; or don't host it, and put only the privacy and support pages on the domain until milestone 5. Recommendation: **keep it as a free taster** with an App Store link. It's the best demo of the app, and milestone 5's landing page is built on it.
+1. **Decided: keep the web version as a free taster** ([0004](decisions/0004-free-web-version.md)). **The web version** (decide before T5 deploys): with a paid app, a free web version at the same domain can undercut it. Options: keep it free as a taster that says what the app adds (lock-screen play, the share sheet, clips saved to Photos) and links to the App Store; trim it; or don't host it, and put only the privacy and support pages on the domain until milestone 5. Recommendation: **keep it as a free taster** with an App Store link. It's the best demo of the app, and milestone 5's landing page is built on it.
 2. **Analytics:** recommendation, **none in the app**, which keeps the label at Data Not Collected. App Store Connect's App Analytics already gives installs by source through campaign links, which is what milestone 5's review needs.
 3. **Enrol as an individual or an organisation:** recommendation, **individual.** It's quicker, and your name as the seller fits a portfolio piece. An organisation needs a legal entity and a D-U-N-S number, which takes weeks.
 4. **EU storefronts:** give Apple contact details you're happy to have shown on the EU store page, or leave the EU out of 1.0. Recommendation: **sell in the EU** with a business address or mailbox service, if Apple accepts one, since the EU is a large share of the iOS music audience. Otherwise leave it out at launch and add it later.
 5. **Older devices:** do you know anyone with an iPhone XS or XR, or a 6th-generation iPad? If not, a used one costs little, or ask for them in the beta call.
-6. **Domain:** `skyloom.kylewillett.com` for now (the portfolio pattern, no new domain), or buy something like skyloommusic.com before the URLs go into the listing? Changing later means updating the listing and the app.
+6. **Decided: `skyloom.kylewillett.com`.** **Domain:** `skyloom.kylewillett.com` for now (the portfolio pattern, no new domain), or buy something like skyloommusic.com before the URLs go into the listing? Changing later means updating the listing and the app.
 
 ## Definition of done
 

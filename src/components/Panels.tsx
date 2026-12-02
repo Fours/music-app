@@ -107,6 +107,9 @@ export function SettingsPanel() {
           onChange={(volume) => app.setSettings({ volume })}
           format={(v) => `${Math.round(v * 100)}%`}
         />
+        <button className="about-line" onClick={() => app.ui.set({ panel: 'about' })}>
+          About Skyloom
+        </button>
       </div>
     </aside>
   )

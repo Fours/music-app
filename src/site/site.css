@@ -1,0 +1,97 @@
+/* The privacy and support pages: plain reading pages in the app's type and colours. */
+@import '@fontsource-variable/inter';
+@import '@fontsource/instrument-serif/400.css';
+
+:root {
+  --ink: #2a2d38;
+  --ink-2: rgba(42, 45, 56, 0.7);
+  --line: rgba(42, 45, 56, 0.12);
+  --paper: #f6f4f0;
+  --serif: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
+  --sans: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  font-family: var(--sans);
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  padding: max(32px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 64px
+    max(20px, env(safe-area-inset-left));
+}
+
+main {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.site-name {
+  font-family: var(--serif);
+  font-size: 22px;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+h1,
+h2 {
+  font-family: var(--serif);
+  font-weight: 400;
+  line-height: 1.1;
+}
+h1 {
+  font-size: 44px;
+  margin: 28px 0 6px;
+}
+h2 {
+  font-size: 27px;
+  margin: 40px 0 8px;
+}
+
+.updated,
+footer {
+  color: var(--ink-2);
+  font-size: 15px;
+}
+
+p,
+ul {
+  margin: 0 0 14px;
+}
+ul {
+  padding-left: 22px;
+}
+li + li {
+  margin-top: 6px;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+  text-decoration-color: rgba(42, 45, 56, 0.35);
+}
+a:hover {
+  text-decoration-color: currentColor;
+}
+
+footer {
+  margin-top: 56px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+footer a + a {
+  margin-left: 16px;
+}
+
+@media (max-width: 480px) {
+  :root {
+    font-size: 16px;
+  }
+  h1 {
+    font-size: 38px;
+  }
+}

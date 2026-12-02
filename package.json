@@ -1,11 +1,12 @@
 {
   "name": "music-app",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "deploy": "bash scripts/deploy.sh",
     "lint": "oxlint",
     "preview": "vite preview",
     "check:offline": "node scripts/check-offline.mjs",

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import type { Settings, SoundId } from '../world/types'
 
 export type Phase = 'welcome' | 'loading' | 'running'
-export type Panel = 'none' | 'settings' | 'scenes' | 'record'
+export type Panel = 'none' | 'settings' | 'scenes' | 'record' | 'about'
 export type CaptureKind = 'audio' | 'video'
 /** A clip in the stage's own shape, or 9:16 for TikTok, Reels and Shorts. */
 export type ClipShape = 'screen' | 'vertical'

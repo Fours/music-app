@@ -5,6 +5,7 @@ import { useStore } from './app/store'
 import { ClipPreview } from './components/ClipPreview'
 import { DebugBadge } from './components/DebugBadge'
 import { Inspector } from './components/Inspector'
+import { AboutPanel } from './components/About'
 import { RecordPanel, ScenesPanel, SettingsPanel } from './components/Panels'
 import { Stage } from './components/Stage'
 import { TopBar } from './components/TopBar'
@@ -53,6 +54,7 @@ export default function App() {
           {!selectedId && panel === 'settings' && <SettingsPanel />}
           {!selectedId && panel === 'scenes' && <ScenesPanel />}
           {!selectedId && panel === 'record' && <RecordPanel />}
+          {!selectedId && panel === 'about' && <AboutPanel />}
         </>
       )}
       {toast && (
