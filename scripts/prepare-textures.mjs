@@ -61,8 +61,8 @@ const POPS_ABOVE = -17.5
 
 const TEXTURES = {
   rain: [{ name: 'rain', segments: [{ file: 'rain/rain-ambient.wav', start: 25, length: 60 }] }],
-  // The first 30 s of this recording are clipped and sound different; skip them.
-  waves: [{ name: 'waves', nudge: 4, segments: [{ file: 'waves/waves-and-sea.wav', start: 92, length: 58 }] }],
+  // Freesound 827530. The opening seconds are quiet before the first wave arrives; start well after.
+  waves: [{ name: 'waves', nudge: 4, segments: [{ file: 'waves/outer-banks.wav', start: 30, length: 58 }] }],
   wind: [{ name: 'wind', segments: [{ file: 'wind/wind.wav', start: 1, length: 34 }] }],
   embers: [
     // A steady roar, with crackles over it on a different loop length.

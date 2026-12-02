@@ -43,7 +43,7 @@ Out of scope:
 | T1. One saved scene per sky you make | Done |  |
 | T2. Your scenes in the Scenes sheet | Done |  |
 | T3. Rename, duplicate and delete | Done |  |
-| T4. Replace the waves recording | Not started |  |
+| T4. Replace the waves recording | Done |  |
 | T5. About, privacy policy and support | Not started |  |
 | T6. Developer account and first upload | Not started |  |
 | T7. TestFlight beta | Not started |  |
@@ -158,6 +158,22 @@ Required now that Skyloom is paid: the current recording is licensed for non-com
 - Run it through [prepare-textures.mjs](../scripts/prepare-textures.mjs), keeping the loop length and level close to today's, and listen for the seam.
 - Listen to every mood that uses waves (Open Sea, at least) and adjust if it now sits louder or quieter.
 - Update [CREDITS.md](../CREDITS.md) and remove the non-commercial warning.
+
+**What's built.**
+
+- **Recording:** [Ocean_coast_04](https://freesound.org/s/827530/) by YevgVerh, CC0, recorded on the Outer Banks. Four CC0 candidates were built into loops and compared, with a 45 s file for each spanning the loop point: this one (chosen by ear), a binaural recording (wide but bright, with little rumble), [535069](https://freesound.org/s/535069/) (narrow, with energy below 40 Hz that sounds like wind on the mic) and [426076](https://freesound.org/s/426076/) (a steady storm roar, its left channel 6.4 dB louder than its right). This one has the current recording's rise and fall, an even tone, wide stereo and no clipping (the old one had 1,062 clipped samples).
+- **Loop:** 54.2 s from 29.95 s into the recording, set by [prepare-textures.mjs](../scripts/prepare-textures.mjs) like the others: −17.0 LUFS, limited by at most 0.2 dB (the old loop by 5.4 dB). The other loops came out byte for byte the same.
+- **Level in Open Sea** (the one mood with waves, at height 0.8, which puts the texture's lowpass near 1.5 kHz): −17.6 LUFS through that filter against the old loop's −18.0, so its volume stays. Its loudness range is 11.6 LU against 15.9: the biggest waves stand out a little less.
+- **Seam check:** `npm run check:loops` ([check-loops.mjs](../scripts/check-loops.mjs), needs ffmpeg, so it's a script rather than a test) decodes each loop and checks the player's view of it. The padding either side of the loop point must match the audio at the other end, best at exactly the loop length (AAC's error on noisy recordings leaves 15 to 20 dB; one sample out of line scores less, unrelated audio about −3 dB). The level change and the sample step across the loop point must be within what 99% of the rest of the loop does. A length 10 ms off and a 20 s cut with no crossfade both fail it.
+- **Credits:** wind and the three fire recordings were never credited. Their sources were traced through the download links saved with the files and checked on Freesound: all four are CC0, and CREDITS.md now lists them. [credits.test.ts](../src/credits.test.ts) fails on a non-commercial licence or any licence other than CC0, CC BY or your own recording, and on a texture loop or instrument the app ships without a row.
+- **Not committed:** the candidates and the old NC recording stay in `samples-src/waves/` (gitignored), with the four listening files in `samples-src/waves/auditions/`.
+
+**Checks:**
+
+- **Unit tests** (3 new, 36 in all): no non-commercial licence and only allowed ones; every texture loop credited, with the manifest and `public/samples/` agreeing; every instrument credited. Before the waves change, the first failed on the waves row and the second on the four missing rows.
+- **Seam check:** all five loops pass, waves with a 16.6 dB match, a 1.00 dB level change across the loop point (limit 3.46) and a step of 0.0062 (limit 0.0657).
+- **Listening:** the 45 s file across the new loop point, by you.
+- **Web** (dev server): Open Sea loaded the new 55.2 s file (the loop and its padding), with no console errors.
 
 **Done when:** CREDITS.md has no non-commercial licence, and the waves loop plays without an audible seam.
 

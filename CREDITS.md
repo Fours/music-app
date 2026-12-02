@@ -6,11 +6,16 @@ peak-limited and encoded as AAC by `scripts/prepare-textures.mjs`.
 
 | Texture | Recording | Author | Licence |
 | ------- | --------- | ------ | ------- |
-| Waves (`waves.m4a`) | [Waves and Sea](https://freesound.org/s/730461/) | FreqWincy | [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/) |
+| Waves (`waves.m4a`) | [Ocean_coast_04_092025_0659AM](https://freesound.org/s/827530/) | YevgVerh | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Rain (`rain.m4a`) | [Spectrally Matched Rain Ambient - Part 5](https://freesound.org/s/855740/) | ekilyekil | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Wind (`wind.m4a`) | [Looping Gentle Wind Ambience on an Open Desert Plain](https://freesound.org/s/697217/) | dhallcomposer | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Embers, roar (`embers.m4a`) | [fire ambience, flames, crackles, pops, burning](https://freesound.org/s/508110/) | ahriik | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Embers, crackle (`embers-crackle.m4a`) | [Campfire (Position 2)](https://freesound.org/s/681367/) | SKrafft | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Embers, crackle (`embers-crackle.m4a`) | [Pinewood fire pops](https://freesound.org/s/785057/) | YouMightLikeThis | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
-The waves recording is licensed for **non-commercial use only**. Replace it
-before using Skyloom in anything commercial.
+Every recording here allows use in a paid app. `src/credits.test.ts` fails if
+a licence that doesn't is added, or if a loop or instrument the app ships has no
+row here.
 
 ## Instruments
 

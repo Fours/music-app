@@ -20,7 +20,7 @@ export const TEXTURE_LOOPS: Record<string, TextureLoop[]> = {
     {
       file: 'waves.m4a',
       start: 0.5,
-      length: 55.2
+      length: 54.2
     }
   ],
   wind: [
