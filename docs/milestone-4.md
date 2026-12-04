@@ -44,7 +44,7 @@ Out of scope:
 | T2. Your scenes in the Scenes sheet | Done |  |
 | T3. Rename, duplicate and delete | Done |  |
 | T4. Replace the waves recording | Done |  |
-| T5. About, privacy policy and support | In progress |  |
+| T5. About, privacy policy and support | Done |  |
 | T6. Developer account and first upload | Not started |  |
 | T7. TestFlight beta | Not started |  |
 | T8. App Store listing | Not started |  |
@@ -212,7 +212,12 @@ Apple wants the privacy policy linked from the App Store listing and from inside
   - CREDITS.md's rows all reach the About sheet.
 - **Web** (dev server): the About sheet opens from the Sound sheet, lists 21 licences and opens each one's text, with no console errors. Both pages read well at desktop and phone width.
 - **Simulator** (iPhone 17 Pro): "Version 1.0.0 (1)", no web note, and Privacy policy opens Safari at skyloom.kylewillett.com (not live yet, so Safari couldn't find the server).
-- **Not done yet:** the pages aren't live. That needs the one-time AWS setup in DEPLOY.md, then `npm run deploy`, then a check of `/`, `/privacy` and `/support`.
+- **Live** (4 December, after `npm run deploy`):
+  - `/privacy`, `/privacy/`, `/support`, `/support/` and `/` all return 200 as `text/html` with `no-cache`, with the right titles and the support address filled in.
+  - Hashed assets are cached for a year; `licences.json` (21 entries) and the icon for an hour.
+  - HTTP redirects to HTTPS, on the `*.kylewillett.com` certificate.
+  - The web app starts on the live site with no console errors, and every sound loop loads.
+  - An unknown path gets S3's plain 403. A friendlier error page can come with milestone 5's landing page.
 
 **Done when:** both pages are live at their final URLs, the About sheet links to them, and its licence list covers every runtime dependency in the build.
 
