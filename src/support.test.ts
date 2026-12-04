@@ -21,3 +21,12 @@ describe('privacy and support pages', () => {
     expect(SUPPORT_EMAIL).toMatch(/^[a-z0-9.]+@[a-z0-9.-]+\.[a-z]{2,}$/)
   })
 })
+
+describe('App Store link', () => {
+  it('is an App Store app page once the app has an ID, and absent until then', async () => {
+    const { APP_STORE_ID, APP_STORE_URL } = await import('./support')
+    if (APP_STORE_ID) expect(APP_STORE_URL).toBe(`https://apps.apple.com/app/id${APP_STORE_ID}`)
+    else expect(APP_STORE_URL).toBeUndefined()
+    expect(APP_STORE_ID).toMatch(/^(\d{9,10})?$/)
+  })
+})

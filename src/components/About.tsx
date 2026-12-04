@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import type { Licence } from '../../scripts/licences.d.mts'
 import { app } from '../app/controller'
 import { INSTRUMENT_CREDITS, TEXTURE_CREDITS, type Linked } from '../credits'
-import { PRIVACY_URL, SUPPORT_EMAIL, SUPPORT_URL } from '../support'
+import { APP_STORE_URL, PRIVACY_URL, SUPPORT_EMAIL, SUPPORT_URL } from '../support'
 import { CloseIcon } from './icons'
 
 const NATIVE = Capacitor.isNativePlatform()
@@ -60,6 +60,12 @@ export function AboutPanel() {
           <p className="tip about-app">
             Skyloom is also an app for iPhone and iPad. There it keeps playing with the screen locked, has
             lock-screen controls, and shares recordings and clips straight to Messages, Photos and your other apps.
+            {APP_STORE_URL && (
+              <>
+                {' '}
+                <Out href={APP_STORE_URL}>Get it on the App Store</Out>
+              </>
+            )}
           </p>
         )}
         <nav className="about-links" aria-label="Help">

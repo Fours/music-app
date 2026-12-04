@@ -32,6 +32,7 @@ npm run dev
 - `npm test`: unit tests (Vitest).
 - `npm run check:offline`: checks that the build in `dist/` loads nothing from the network, which the iOS app needs.
 - `npm run ios`: builds, runs the offline check, copies the build into the iOS project with `cap sync`, and opens it in Xcode.
+- `npm run ios:release`: raises the build number, builds, archives (into Xcode's Archives, so the Organizer lists it) and uploads to App Store Connect for TestFlight. Signing and the upload use an App Store Connect API key, set in the gitignored `scripts/release.config.local` (copy the `.example`). Commit the new build number afterwards. `-- --no-upload` stops after the archive.
 - `npm run deploy`: builds and publishes the website at skyloom.kylewillett.com: the web app, plus the privacy policy and support page (`privacy/index.html`, `support/index.html`) that the App Store listing and the About sheet link to. Setup is in [DEPLOY.md](DEPLOY.md).
 - **Version:** `package.json`'s version is the app's; Xcode's `MARKETING_VERSION` must match it, and a test checks that it does. The About sheet shows it, with Xcode's build number in the iOS app. Its licence list is generated from the production dependencies at build time (`scripts/licences.mjs`), and the build fails if the bundle uses a package that isn't on it.
 - `node scripts/prepare-instruments.mjs`: turns the note recordings in `samples-src/instruments/<id>/` into the sampled instruments in `public/samples/instruments/` and their manifest, `src/audio/instruments.ts`. Needs ffmpeg. As with the textures, only the prepared files are in git. The format is in [docs/decisions/0003-instrument-format.md](docs/decisions/0003-instrument-format.md).
@@ -44,6 +45,7 @@ The iPhone and iPad app, Skyloom, wraps the same build with [Capacitor](https://
 
 - Needs full Xcode, selected with `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`, plus the iOS simulator platform (Xcode → Settings → Components).
 - `npm run ios`, then pick a simulator or a connected device in Xcode and press Run. To run on your own device, choose your team under Signing & Capabilities.
+- **Privacy manifest:** `ios/App/App/PrivacyInfo.xcprivacy` declares no tracking and no data collected, plus the required-reason APIs the plugins use (UserDefaults and file timestamps). A test scans the app's and plugins' Swift sources and fails if one starts using an API the manifest doesn't declare.
 - The app's settings live in `capacitor.config.ts`. `cap sync` copies the web build into `ios/App/App/public/`, which isn't committed.
 
 ## How it works

@@ -12,6 +12,7 @@
     "check:offline": "node scripts/check-offline.mjs",
     "check:loops": "node scripts/check-loops.mjs",
     "ios": "npm run build && npm run check:offline && cap sync ios && cap open ios",
+    "ios:release": "node scripts/ios-release.mjs",
     "test": "vitest run"
   },
   "dependencies": {

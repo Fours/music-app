@@ -1,0 +1,11 @@
+# Copy this file to `release.config.local` (which is gitignored) and fill in
+# your values. `npm run ios:release` reads it.
+#
+#   cp scripts/release.config.local.example scripts/release.config.local
+#
+# An App Store Connect API key: App Store Connect → Users and Access →
+# Integrations → App Store Connect API → Team Keys, with the App Manager role.
+# Download the .p8 once (Apple keeps no copy) and keep it outside the repo.
+ASC_KEY_ID="XXXXXXXXXX"
+ASC_ISSUER_ID="00000000-0000-0000-0000-000000000000"
+ASC_KEY_PATH="~/.appstoreconnect/private_keys/AuthKey_XXXXXXXXXX.p8"

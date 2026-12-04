@@ -18,6 +18,7 @@ const ALLOWED = [
   // Links in the About sheet, which open in Safari.
   /^https:\/\/skyloom\.kylewillett\.com(\/|$)/, // the privacy policy and support page
   /^https:\/\/freesound\.org\//, // the recordings, from CREDITS.md
+  /^https:\/\/apps\.apple\.com\/app\/id\d+$/, // the App Store link in the web's About sheet
   /^https:\/\/creativecommons\.org\//, // their licences
 ]
 

@@ -45,7 +45,7 @@ Out of scope:
 | T3. Rename, duplicate and delete | Done |  |
 | T4. Replace the waves recording | Done |  |
 | T5. About, privacy policy and support | Done |  |
-| T6. Developer account and first upload | Not started |  |
+| T6. Developer account and first upload | In progress |  |
 | T7. TestFlight beta | Not started |  |
 | T8. App Store listing | Not started |  |
 | T9. Submit for review | Not started |  |
@@ -234,6 +234,47 @@ Your steps first, then the project changes.
 - **Upload:** archive and upload from Xcode (Product → Archive → Distribute App → App Store Connect). If that gets tedious through the beta, add an `npm run ios:release` script that bumps the build number and runs `xcodebuild archive` and `-exportArchive` with an App Store Connect API key kept in a gitignored file.
 
 **Done when:** the name is reserved, the Paid Applications agreement shows as active, a build has processed in App Store Connect without warnings, and it installs on the iPhone 14 through TestFlight internal testing.
+
+**Decided (4 December):** enrol as an individual (open question 3), and add the `ios:release` script now rather than waiting for the beta, since T7 needs at least two builds.
+
+**What's built (the project side).**
+
+- **[Info.plist](../ios/App/App/Info.plist):** `ITSAppUsesNonExemptEncryption` is NO, so App Store Connect doesn't ask about export compliance for each build. `UIRequiredDeviceCapabilities` is `arm64` instead of `armv7`, which came from Capacitor's template: an iOS 17 build is arm64 only, and asking for armv7 risked an upload warning.
+- **Privacy manifest** ([PrivacyInfo.xcprivacy](../ios/App/App/PrivacyInfo.xcprivacy)), in the App target's resources: no tracking, no tracking domains, no data collected, and two required-reason APIs:
+  - UserDefaults, `CA92.1` (the app's own data): `@capacitor/preferences`, where scenes and settings are saved.
+  - File timestamps, `C617.1` (files in the app's container): `@capacitor/filesystem` and its `ion-ios-filesystem` package read creation and modification dates.
+  - Nothing else turned up: the keyboard, haptics and share plugins and the app's own Swift use none of the five categories, and Capacitor ships its own (empty) manifest.
+- **`npm run ios:release`** ([ios-release.mjs](../scripts/ios-release.mjs)):
+  1. Raises the build number. This goes first, because the About sheet reads it.
+  2. Runs the build, the offline check and `cap sync`.
+  3. Archives into Xcode's Archives folder, where the Organizer finds it for the privacy report.
+  4. Exports for App Store Connect, uploading as it exports.
+  - Signing and the upload use an App Store Connect API key, set in the gitignored `scripts/release.config.local` ([example](../scripts/release.config.local.example)). Xcode's own build-number management is off, so the number in git is the one uploaded.
+  - `-- --no-upload` stops after the archive.
+- **App Store link:** set `APP_STORE_ID` in [support.ts](../src/support.ts) to the app's Apple ID (App Store Connect → App Information) and the web's About sheet adds "Get it on the App Store". The offline check allows `apps.apple.com/app/id…`.
+
+**Checks:**
+
+- **Unit tests** (11 new, 58 in all):
+  - Info.plist has the encryption key set to NO and requires arm64 only.
+  - The manifest declares no tracking and no data collected, and is in the App target's resources build phase.
+  - The categories the manifest declares are exactly the ones a scan of the app's and plugins' Swift sources finds. Checked by adding a `systemUptime` call to `AudioSessionPlugin.swift`: the test failed, naming System boot time and the file.
+  - The release script raises the build number in every configuration and changes nothing else, and refuses a project whose configurations disagree. It reads the example config, and its real config is gitignored. Its export options are App Store Connect, uploading, with the build number left alone.
+  - The App Store link is absent until the app has an ID.
+- **Archive** (`npm run ios:release -- --no-upload`, Xcode 26.6, signed for development until the paid team exists): succeeded as "Skyloom 1.0.0 (2)". The app bundle has `PrivacyInfo.xcprivacy` beside Capacitor's and Cordova's, and its Info.plist has `ITSAppUsesNonExemptEncryption` false and `arm64`. The build number then went back to 1 and the test archive was deleted, so `npm run ios:release` uploads build 2 first.
+
+**Your steps** (tick as they're done):
+
+- [ ] Enrol in the Apple Developer Program as an individual. If the paid team's ID isn't `Z22WUW2FXA`, the project's `DEVELOPMENT_TEAM` changes to it.
+- [ ] Check "Skyloom" in WIPO's Global Brand Database.
+- [ ] Register the explicit App ID `com.kylewillett.skyloom`. Then create the app record: "Skyloom: Ambient Music Maker", SKU `skyloom`, English (U.S.). Put its Apple ID in `APP_STORE_ID`.
+- [ ] Paid Applications agreement, W-9 and bank account, all three active.
+- [ ] Small Business Program, once the agreement is active.
+- [ ] EU trader status (open question 4).
+- [ ] Create an App Store Connect API key (App Manager), and fill in `scripts/release.config.local`.
+- [ ] Upload the first build with `npm run ios:release`, or with Xcode's Archive → Distribute App. Check that it processes without warnings.
+- [ ] Generate the privacy report in Organizer (the archive → Generate Privacy Report). It should show no data collected, with the two API reasons above.
+- [ ] Install from TestFlight on the iPhone 14 as an internal tester.
 
 ### T7. TestFlight beta
 
